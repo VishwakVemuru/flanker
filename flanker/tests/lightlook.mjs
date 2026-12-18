@@ -1,0 +1,13 @@
+import fs from 'node:fs'; import http from 'node:http'; import { launch, sleep } from './cdp2.mjs'
+http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(`<title>Light test page</title><body style="font:16px system-ui;padding:30px"><h1>A page</h1><p>text</p>`) }).listen(9592, '127.0.0.1')
+const f = await launch(['--url', 'http://localhost:9592/', '--pin'], 9477, true, 'profile-test4'); await sleep(3500)
+const shot = async n => fs.writeFileSync(n, Buffer.from((await f.ui.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+const ui = c => f.ui.run(`chrome.webview.postMessage(${JSON.stringify(c)})`)
+await ui('settings|set:' + JSON.stringify({ theme: 'light' })); await sleep(800)
+await ui('go|localhost:9592/b'); await sleep(1000); await ui('star|'); await sleep(300)
+await f.ui.run(`$('shield').click()`); await sleep(400); f.screen('logs/l1.png'); await f.ui.run(`$('shield').click()`)
+await ui('page|flanker://settings'); await sleep(1200); await shot('logs/l2.png')
+await ui('page|flanker://history'); await sleep(1000); await shot('logs/l3.png')
+await f.ui.run(`$('toext').click()`); await sleep(500); await shot('logs/l4.png')
+await ui('new|'); await sleep(1500); await shot('logs/l5.png')
+console.log(JSON.stringify(f.ui.errors)); await f.close(); process.exit(0)

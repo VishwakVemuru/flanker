@@ -9,6 +9,8 @@ mod history;
 mod permit;
 mod ext;
 mod home;
+mod lists;
+mod settings;
 mod sleep;
 
 use base64::Engine as _;
@@ -31,6 +33,14 @@ const HOME: &str = "https://flanker.example/app.html"; // our own interface, ser
 
 pub struct Tab {
     pub id: u32,
+    /// Back history that outlived the page's own: from before it slept, or before a restart. Oldest first.
+    past: RefCell<Vec<String>>,
+    /// The page's own history before the current entry, kept up to date so it survives sleep.
+    native: RefCell<Vec<String>>,
+    /// Where Forward goes after stepping back into `past`.
+    ahead: RefCell<Vec<String>>,
+    /// The next navigation replaces the current entry instead of adding one.
+    replacing: Cell<bool>,
     view: RefCell<Option<(ICoreWebView2, ICoreWebView2Controller)>>,
     title: RefCell<String>,
     url: RefCell<String>,
@@ -84,6 +94,13 @@ pub struct App {
     downloads: download::Downloads,
     history: history::Store,
     asks: permit::Asks,
+    settings: RefCell<Value>,
+    lists_updating: Cell<bool>,
+    lists_error: RefCell<Option<String>>,
+    /// The filter lists and scriptlets shipped with Flanker.
+    lists_home: PathBuf,
+    /// Background tabs waiting their turn to load.
+    queue: RefCell<std::collections::VecDeque<u32>>,
 }
 
 thread_local!(static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) });
@@ -114,7 +131,8 @@ impl App {
         let Some(t) = self.current() else { return };
         let (mut back, mut fwd) = (BOOL::default(), BOOL::default());
         if let Some((v, _)) = &*t.view.borrow() { unsafe { let _ = (v.CanGoBack(&mut back), v.CanGoForward(&mut fwd)); } }
-        let tabs: Vec<Value> = self.tabs.borrow().iter().map(|t| json!({ "id": t.id, "title": *t.title.borrow(), "url": *t.url.borrow(), "loading": t.loading.get(), "audio": t.audio.get(), "sleep": match t.state.get() { sleep::State::Awake => "", sleep::State::Frozen => "frozen", sleep::State::Gone => "gone" }, "why": self.guard(t) })).collect();
+        let (back, fwd) = (BOOL::from(back.as_bool() || !t.past.borrow().is_empty()), BOOL::from(fwd.as_bool() || !t.ahead.borrow().is_empty()));
+        let tabs: Vec<Value> = self.tabs.borrow().iter().map(|t| json!({ "id": t.id, "title": *t.title.borrow(), "url": *t.url.borrow(), "loading": t.loading.get(), "audio": t.audio.get(), "muted": t.view.borrow().as_ref().and_then(|v| v.0.cast::<ICoreWebView2_8>().ok()).map(|v| { let mut b = BOOL::default(); unsafe { let _ = v.IsMuted(&mut b); } b.as_bool() }).unwrap_or(false), "sleep": match t.state.get() { sleep::State::Awake => "", sleep::State::Frozen => "frozen", sleep::State::Gone => "gone" }, "why": self.guard(t) })).collect();
         let url = t.url.borrow().clone();
         self.tell(json!({ "state": { "tabs": tabs, "active": t.id, "back": back.as_bool(), "fwd": fwd.as_bool(), "blocked": t.blocked.get(), "off": self.blocker.is_off(&url), "pinned": self.pinned.get(), "onlyPage": self.only_page.get(), "starred": self.starred(&url), "store": ext::store_id(&url) } }));
         let title = t.title.borrow().clone();
@@ -196,12 +214,19 @@ impl App {
     }
     /// Uncover `css` pixels of our own layer along the left side of the website. The website itself never moves.
     fn cut(&self, css: i32) {
-        self.cut.set(css);
+        let was = self.cut.replace(css);
+        if css > 0 && was == 0 { self.later(300, || if let Some(a) = app() { a.watch_cut(); }); }
         unsafe {
             let mut r = RECT::default();
             let _ = GetClientRect(self.host, &mut r);
             let hole = self.hole.get();
-            if css <= 0 && hole.is_none() { let _ = SetWindowRgn(self.host, None, true); return; }
+            if css <= 0 && hole.is_none() {
+                let _ = SetWindowRgn(self.host, None, true);
+                // make the website draw its whole area again, or the strip that was cut away can stay blank
+                let _ = RedrawWindow(Some(self.host), None, None, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME);
+                if let Some(t) = self.current() { if let Some((_, c)) = &*t.view.borrow() { let _ = c.NotifyParentWindowPositionChanged(); } }
+                return;
+            }
             let rgn = CreateRectRgn(self.px(css.max(0)), 0, r.right, r.bottom);
             // a hole where our own layer draws over the website, such as address suggestions; given in our layer's coordinates
             if let Some((x, y, w, h)) = hole {
@@ -215,6 +240,24 @@ impl App {
             }
             let _ = SetWindowRgn(self.host, Some(rgn), true);
         }
+    }
+    /// Safety net while the sidebar is open over the website: if the pointer is over the website itself, or has left
+    /// the window, the sidebar closes and the website is made whole, even if our layer missed the pointer leaving.
+    fn watch_cut(&self) {
+        if self.cut.get() <= 0 { return; }
+        unsafe {
+            let mut p = POINT::default();
+            let mut r = RECT::default();
+            let _ = GetCursorPos(&mut p);
+            // another window on top of ours counts as away too
+            let over = GetAncestor(WindowFromPoint(p), GA_ROOT) == self.hwnd;
+            let _ = ScreenToClient(self.hwnd, &mut p);
+            let _ = GetClientRect(self.hwnd, &mut r);
+            let strip = self.px(RAIL + self.cut.get());
+            let away = !over || p.x > strip || p.x < 0 || p.y < self.px(BAR) || p.y > r.bottom;
+            if away { self.tell(json!({ "unpeek": true })); self.later(600, || if let Some(a) = app() { if a.cut.get() > 0 { a.cut(0); } }); return; }
+        }
+        self.later(250, || if let Some(a) = app() { a.watch_cut(); });
     }
     /// Picture of the strip of website the sidebar is about to cover.
     fn peek(&self, css: i32) {
@@ -243,7 +286,7 @@ impl App {
     /// `last`: put the tab at the end of the list instead of next to the one you are on.
     fn open_at(&self, url: Option<&str>, show: bool, last: bool) -> Rc<Tab> {
         let id = self.next.replace(self.next.get() + 1);
-        let t = Rc::new(Tab { id, view: RefCell::new(None), title: Default::default(), url: Default::default(), icon: Default::default(), loading: Cell::new(false), restarting: Cell::new(false), audio: Cell::new(false), blocked: Cell::new(0), page: Default::default(), state: Default::default(), last: Cell::new(std::time::Instant::now()), scroll: Cell::new(0.0), waking: Cell::new(false), typed: Default::default(), call: Cell::new(false), posted: Cell::new(false), linked: Cell::new(false), shot: Cell::new(std::time::Instant::now() - std::time::Duration::from_secs(3600)) });
+        let t = Rc::new(Tab { id, past: Default::default(), native: Default::default(), ahead: Default::default(), replacing: Cell::new(false), view: RefCell::new(None), title: Default::default(), url: Default::default(), icon: Default::default(), loading: Cell::new(false), restarting: Cell::new(false), audio: Cell::new(false), blocked: Cell::new(0), page: Default::default(), state: Default::default(), last: Cell::new(std::time::Instant::now()), scroll: Cell::new(0.0), waking: Cell::new(false), typed: Default::default(), call: Cell::new(false), posted: Cell::new(false), linked: Cell::new(false), shot: Cell::new(std::time::Instant::now() - std::time::Duration::from_secs(3600)) });
         let at = self.tabs.borrow().iter().position(|t| t.id == self.active.get()).filter(|_| !last && (!show || url.is_some())).map_or(self.tabs.borrow().len(), |i| i + 1);
         self.tabs.borrow_mut().insert(at, t.clone());
         if show { self.show(id); }
@@ -283,9 +326,35 @@ impl App {
         else if self.active.get() == id { let n = { let l = self.tabs.borrow(); l[i.min(l.len() - 1)].id }; self.show(n); }
         self.changed();
     }
+    /// Go to `url` in place of the current entry: stepping back into history the page itself no longer has.
+    fn replace_with(&self, t: &Rc<Tab>, url: &str) {
+        *t.url.borrow_mut() = url.to_string();
+        let view = t.view.borrow().as_ref().map(|v| v.0.clone());
+        match view {
+            Some(v) => { t.replacing.set(true); unsafe { let _ = v.ExecuteScript(&HSTRING::from(format!("location.replace({})", json!(url))), None); } }
+            None => self.go(t, url),
+        }
+        self.changed();
+    }
+    fn loading_in_background(&self) -> usize { self.tabs.borrow().iter().filter(|x| x.id != self.active.get() && x.loading.get()).count() }
+    /// A background load finished: start the next tab waiting its turn.
+    pub fn pump(&self) {
+        while self.loading_in_background() < 2 {
+            if self.queue.borrow().is_empty() { return; }
+            // with the memory limit on, wait while Flanker is near it: the waiting tabs load when you open them, or once memory frees up
+            let rules = self.rules.get();
+            if rules.on && sleep::memory(self.browser_pid()).0 > rules.limit_mb as f64 * 0.7 { return; }
+            let Some(id) = self.queue.borrow_mut().pop_front() else { return };
+            let Some(t) = self.tab(id) else { continue };
+            if t.view.borrow().is_some() || t.state.get() != sleep::State::Gone { continue; }
+            t.state.set(sleep::State::Awake);
+            let u = t.url.borrow().clone();
+            self.go(&t, &u);
+        }
+    }
     /// History or Bookmarks: the tab already showing it, or a new one.
     fn open_internal(&self, url: &str) {
-        if url != history::HISTORY && url != history::BOOKMARKS { return; }
+        if url != history::HISTORY && url != history::BOOKMARKS && url != settings::SETTINGS { return; }
         let have = self.tabs.borrow().iter().find(|t| *t.url.borrow() == url).map(|t| t.id);
         match have { Some(id) => self.show(id), None => { self.open(Some(url), true); } }
     }
@@ -295,12 +364,20 @@ impl App {
         if url.starts_with("flanker://") {
             if t.view.borrow().is_some() { return self.open_internal(&url); }
             *t.url.borrow_mut() = url.clone();
-            *t.title.borrow_mut() = if url == history::HISTORY { "History" } else { "Bookmarks" }.into();
+            *t.title.borrow_mut() = if url == history::HISTORY { "History" } else if url == settings::SETTINGS { "Settings" } else { "Bookmarks" }.into();
             t.loading.set(false);
             self.changed();
             return;
         }
         *t.url.borrow_mut() = url.clone();
+        // many tabs opened at once load a few at a time, so memory never jumps
+        if t.view.borrow().is_none() && self.active.get() != t.id && (self.loading_in_background() >= 2 || !self.queue.borrow().is_empty()) {
+            t.state.set(sleep::State::Gone);
+            t.loading.set(false);
+            self.queue.borrow_mut().push_back(t.id);
+            self.changed();
+            return;
+        }
         let view = t.view.borrow().as_ref().map(|v| v.0.clone());
         match view {
             Some(v) => unsafe { let _ = v.Navigate(&HSTRING::from(url)); },
@@ -319,7 +396,29 @@ impl App {
                 "ready" => { self.refresh(); self.tell_sites(); for t in self.tabs.borrow().iter() { self.tell_icon(t); } self.tell_downloads(); self.tell_extensions(); }
                 "dl" => self.download_command(value),
                 "star" => self.toggle_star(),
+                // the tab's right-click menu: `act:id`
+                "tab" => {
+                    let (act, id) = value.split_once(':').unwrap_or((value, ""));
+                    let id: u32 = id.parse().unwrap_or(0);
+                    let Some(x) = self.tab(id) else { return };
+                    let order: Vec<u32> = self.tabs.borrow().iter().map(|t| t.id).collect();
+                    let at = order.iter().position(|&i| i == id).unwrap_or(0);
+                    match act {
+                        "new" => { let n = self.open(None, true); let mut l = self.tabs.borrow_mut(); if let Some(p) = l.iter().position(|t| t.id == n.id) { let t = l.remove(p); let to = (at + 1).min(l.len()); l.insert(to, t); } }
+                        "dup" => { let u = x.url.borrow().clone(); if self.active.get() != id { self.show(id); } if !u.is_empty() { self.open(Some(&u), true); } }
+                        "reload" => { let v = x.view.borrow().as_ref().map(|v| v.0.clone()); match v { Some(v) => { let _ = v.Reload(); } None => { let u = x.url.borrow().clone(); if !u.is_empty() { self.go(&x, &u); } } } }
+                        "mute" => if let Some(v) = x.view.borrow().as_ref().and_then(|v| v.0.cast::<ICoreWebView2_8>().ok()) { let mut b = BOOL::default(); let _ = v.IsMuted(&mut b); let _ = v.SetIsMuted(!b.as_bool()); },
+                        "sleep" => if id != self.active.get() && self.guard(&x).is_none() { self.discard(&x); },
+                        "close" => self.close(id),
+                        "others" => for i in order.iter().filter(|&&i| i != id) { self.close(*i); },
+                        "below" => for i in order.iter().skip(at + 1) { self.close(*i); },
+                        "reopen" => { let u = self.closed.borrow_mut().pop(); if let Some(u) = u { self.open(Some(&u), true); } }
+                        _ => {}
+                    }
+                    self.changed();
+                }
                 "perm" => self.permission_answer(value),
+                "settings" => self.settings_command(value),
                 "ext" => self.extension_command(value),
                 "home" => self.home_command(value),
                 "newtab" => { self.open(Some(value), true); }
@@ -330,9 +429,27 @@ impl App {
                 "new" => { self.open(None, true); }
                 "show" => self.show(num as u32),
                 "close" => self.close(num as u32),
-                "back" => if let Some(v) = view { let _ = v.GoBack(); },
-                "fwd" => if let Some(v) = view { let _ = v.GoForward(); },
+                "back" => if let Some(t) = &t {
+                    let mut can = BOOL::default();
+                    if let Some(v) = &view { let _ = v.CanGoBack(&mut can); }
+                    if can.as_bool() { if let Some(v) = &view { let _ = v.GoBack(); } }
+                    else if let Some(u) = t.past.borrow_mut().pop() { t.ahead.borrow_mut().push(t.url.borrow().clone()); self.replace_with(t, &u); }
+                },
+                "fwd" => if let Some(t) = &t {
+                    let mut can = BOOL::default();
+                    if let Some(v) = &view { let _ = v.CanGoForward(&mut can); }
+                    if can.as_bool() { if let Some(v) = &view { let _ = v.GoForward(); } }
+                    else if let Some(u) = t.ahead.borrow_mut().pop() { t.past.borrow_mut().push(t.url.borrow().clone()); self.replace_with(t, &u); }
+                },
                 "reload" => if let Some(v) = view { let _ = v.Reload(); },
+                // "This site is broken": blocking off here, the page again, and a note of where it happened
+                "broken" => if let (Some(t), Some(v)) = (t.clone(), view.clone()) {
+                    let u = t.url.borrow().clone();
+                    if !self.blocker.is_off(&u) { self.blocker.toggle(&u); block::drop_rules(&v, &t, &u); let _ = v.Reload(); }
+                    use std::io::Write;
+                    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(self.profile.join("broken-sites.txt")) { let _ = writeln!(f, "{}\t{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), u); }
+                    self.changed();
+                },
                 "shield" => if let (Some(t), Some(v)) = (t, view) { let u = t.url.borrow().clone(); self.blocker.toggle(&u); block::drop_rules(&v, &t, &u); let _ = v.Reload(); self.changed(); },
                 "peek" => if self.full.borrow().is_none() { self.peek(num) } else { self.tell(json!({ "peek": "" })) },
                 "sleep" => if let Ok(v) = serde_json::from_str::<Value>(value) { let r = sleep::Rules { on: v["on"] != false, limit_mb: v["limit"].as_u64().unwrap_or(1000).clamp(300, 16000) as u32 }; self.rules.set(r); let _ = std::fs::write(self.profile.join("sleep.json"), json!({ "on": r.on, "limit": r.limit_mb }).to_string()); },
@@ -386,6 +503,7 @@ impl App {
             // resizing the window inside WebView2's key callback stalls it, so act a moment later
             // Esc ends a page's fullscreen (a video); in F11 mode the page keeps Esc, like other browsers
             if vk == VK_ESCAPE.0 as u32 && self.full.borrow().as_ref().is_some_and(|f| f.2) { self.later(0, || if let Some(a) = app() { a.leave_full() }); return true; }
+            if vk == 0xBC && GetKeyState(VK_CONTROL.0 as i32) < 0 { self.open_internal(settings::SETTINGS); return true; } // Ctrl+,
             if vk == VK_F11.0 as u32 { self.later(0, || if let Some(a) = app() { if a.full.borrow().is_some() { a.leave_full(); } else { a.set_full(true, false); } }); return true; }
             if GetKeyState(VK_CONTROL.0 as i32) >= 0 || GetKeyState(VK_MENU.0 as i32) < 0 { return false; }
             let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
@@ -440,14 +558,14 @@ pub fn file_url(p: &Path) -> String {
 }
 fn address(text: &str) -> String {
     let text = text.trim();
-    if text.starts_with("http://") || text.starts_with("https://") || text.starts_with("file:///") || text == "about:blank" || text == history::HISTORY || text == history::BOOKMARKS || text.starts_with("chrome-extension://") { return text.into(); }
+    if text.starts_with("http://") || text.starts_with("https://") || text.starts_with("file:///") || text == "about:blank" || text == history::HISTORY || text == history::BOOKMARKS || text == settings::SETTINGS || text.starts_with("chrome-extension://") { return text.into(); }
     let unquoted = text.trim_matches('"');
     if is_path(unquoted) { return file_url(Path::new(unquoted)); }
     let host = text.split(['/', '?', '#']).next().unwrap_or("");
     if host == "localhost" || host.starts_with("localhost:") || host.starts_with("127.0.0.1") { return format!("http://{text}"); }
     if !text.contains(char::is_whitespace) && host.contains('.') && !host.ends_with('.') && !host.contains(':') { return format!("https://{text}"); }
     let q: String = text.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-    format!("https://www.google.com/search?q={q}")
+    settings::search_url(&q)
 }
 
 pub fn cdp(v: &ICoreWebView2, method: &str, params: Value, then: impl FnOnce(Value) + 'static) {
@@ -509,10 +627,24 @@ fn watch(v: &ICoreWebView2, c: &ICoreWebView2Controller, t: &Rc<Tab>) -> Result<
         v.cast::<ICoreWebView2_8>()?.SetIsMuted(a.mute)?;
         // passwords: offer to save them, and fill them in next time (kept by WebView2, encrypted, in the profile)
         if let Ok(s) = v.Settings().and_then(|s| s.cast::<ICoreWebView2Settings4>()) { let _ = s.SetIsPasswordAutosaveEnabled(true); let _ = s.SetIsGeneralAutofillEnabled(true); }
+        // websites see plain Chrome, as Brave does: WebView2 says "Edge", which makes Google push its own browser and some sites act differently
+        if let Ok(s) = v.Settings().and_then(|s| s.cast::<ICoreWebView2Settings2>()) {
+            let ua = take(|p| s.UserAgent(p));
+            if let Some(i) = ua.find(" Edg/") {
+                let rest = ua[i + 5..].find(' ').map(|j| &ua[i + 5 + j..]).unwrap_or("");
+                let plain = format!("{}{}", &ua[..i], rest);
+                let _ = s.SetUserAgent(&HSTRING::from(plain.as_str()));
+                // the newer "brands" signal too: Chromium, without Edge
+                let major = plain.split("Chrome/").nth(1).and_then(|v| v.split('.').next()).unwrap_or("140").to_string();
+                let full = plain.split("Chrome/").nth(1).and_then(|v| v.split(' ').next()).unwrap_or("140.0.0.0").to_string();
+                cdp(v, "Emulation.setUserAgentOverride", json!({ "userAgent": plain, "userAgentMetadata": { "brands": [{ "brand": "Chromium", "version": major }, { "brand": "Not.A/Brand", "version": "99" }], "fullVersionList": [{ "brand": "Chromium", "version": full }, { "brand": "Not.A/Brand", "version": "99.0.0.0" }], "platform": "Windows", "platformVersion": "15.0.0", "architecture": "x86", "model": "", "mobile": false, "bitness": "64" } }), |_| {});
+            }
+        }
         v.add_NavigationStarting(&NavigationStartingEventHandler::create(Box::new(move |v, e| { on(|a, t, _| { a.permission_drop(t.id); t.loading.set(true); t.blocked.set(0); t.page.keep.borrow_mut().clear(); t.typed.borrow_mut().clear(); t.call.set(false); }); if let (Some(v), Some(e), Some(t)) = (v, e, app().and_then(|a| a.tab(id))) { block::before_navigation(&v, &t, &e)?; } Ok(()) })), &mut k)?;
-        v.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, _| { on(|a, t, _| { if t.restarting.replace(false) { return; } t.loading.set(false); a.visited(t); a.woke(t); if let (Some(a), id) = (app(), t.id) { a.later(1500, move || if let Some(a) = app() { if let Some(t) = a.tab(id) { if a.active.get() == id { a.snapshot(&t); } } }); } }); Ok(()) })), &mut k)?;
+        v.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, _| { on(|a, t, _| { if t.restarting.replace(false) { return; } t.replacing.set(false); t.loading.set(false); a.pump(); a.visited(t); a.woke(t); if let (Some(a), id) = (app(), t.id) { a.later(1500, move || if let Some(a) = app() { if let Some(t) = a.tab(id) { if a.active.get() == id { a.snapshot(&t); } } }); } }); Ok(()) })), &mut k)?;
         v.add_SourceChanged(&SourceChangedEventHandler::create(Box::new(move |_, _| { on(|_, t, v| { let u = take(|p| v.Source(p)); if u != "about:blank" { *t.url.borrow_mut() = u; } }); Ok(()) })), &mut k)?;
-        v.add_HistoryChanged(&HistoryChangedEventHandler::create(Box::new(move |_, _| { on(|_, _, _| {}); Ok(()) })), &mut k)?;
+        // keep a copy of the page's Back list, so it survives the tab sleeping
+        v.add_HistoryChanged(&HistoryChangedEventHandler::create(Box::new(move |_, _| { on(|_, t, v| { let id = t.id; cdp(v, "Page.getNavigationHistory", json!({}), move |h| { let Some(t) = app().and_then(|a| a.tab(id)) else { return }; let i = h["currentIndex"].as_u64().unwrap_or(0) as usize; *t.native.borrow_mut() = h["entries"].as_array().map(|e| e.iter().take(i).filter_map(|x| x["url"].as_str()).filter(|u| u.starts_with("http") || u.starts_with("file:")).map(String::from).collect()).unwrap_or_default(); }); }); Ok(()) })), &mut k)?;
         v.add_DocumentTitleChanged(&DocumentTitleChangedEventHandler::create(Box::new(move |_, _| { on(|a, t, v| { let title = take(|p| v.DocumentTitle(p)); a.remember(&t.url.borrow(), &title); *t.title.borrow_mut() = title; }); Ok(()) })), &mut k)?;
         v.cast::<ICoreWebView2_8>()?.add_IsDocumentPlayingAudioChanged(&IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |_, _| { on(|_, t, v| { let mut b = BOOL::default(); if let Ok(v) = v.cast::<ICoreWebView2_8>() { let _ = v.IsDocumentPlayingAudio(&mut b); } t.audio.set(b.as_bool()); }); Ok(()) })), &mut k)?;
         v.cast::<ICoreWebView2_4>()?.add_DownloadStarting(&DownloadStartingEventHandler::create(Box::new(move |v, e| {
@@ -611,6 +743,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
         download::WM_DL => { if let Some(a) = app() { a.downloads_inbox(); } return LRESULT(0); }
         ext::WM_EXT => { if let Some(a) = app() { a.extensions_inbox(); } return LRESULT(0); }
         home::WM_HOME => { home::inbox(); return LRESULT(0); }
+        lists::WM_LISTS => { lists::arrived(); return LRESULT(0); }
         // a lone Alt would start Windows' invisible menu mode, which stalls the window until the next key; Alt+Space still opens the window menu
         WM_SYSCOMMAND if (w.0 & 0xFFF0) == SC_KEYMENU as usize && l.0 != ' ' as isize => return LRESULT(0),
         WM_NCCALCSIZE if w.0 != 0 => { // no system title bar: our bar takes its place
@@ -713,7 +846,8 @@ fn main() -> Result<()> {
         let paint = CreateSolidBrush(COLORREF(if is_dark() { 0x0D0C0C } else { 0xF2EEEC }));
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(wndproc), lpszClassName: w!("Flanker"), hInstance: inst.into(), hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: LoadIconW(Some(inst.into()), PCWSTR(1 as _)).unwrap_or_default(), hbrBackground: paint, ..Default::default() });
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(plain), lpszClassName: w!("FlankerPage"), hInstance: inst.into(), hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() });
-        let s = target_screen();
+        // test copies can open out of sight, so they never land on the screen you are using
+        let s = if has("--offscreen") { RECT { left: -6000, top: 0, right: -6000 + 1400, bottom: 900 } } else { target_screen() };
         let (w, h) = (1360.min(s.right - s.left - 60), 860.min(s.bottom - s.top - 60));
         let hwnd = CreateWindowExW(Default::default(), w!("Flanker"), w!("Flanker"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, s.left + (s.right - s.left - w) / 2, s.top + (s.bottom - s.top - h) / 2, w, h, None, None, Some(inst.into()), None)?;
         // keep Windows' own shadow, rounded corners and snap behaviour on the borderless window
@@ -751,7 +885,7 @@ fn main() -> Result<()> {
             hwnd, host, env, ui: ui.clone(), ui_ctl: ui_ctl.clone(), tabs: Default::default(), active: Cell::new(0), next: Cell::new(1), closed: Default::default(), only_page: Cell::new(false),
             pinned: Cell::new(has("--pin") || std::fs::read_to_string(profile.join("pinned.txt")).is_ok_and(|s| s == "1")), cut: Cell::new(0), dirty: Cell::new(false),
             sites: RefCell::new(std::fs::read_to_string(profile.join("sites.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()),
-            blocker: block::Blocker::new(adspike::load_engine(&lists), profile.join("blocking-off.txt")), profile, mode: RefCell::new(mode), mute: has("--mute"), test: opt("--debug-port").is_some(), timers: Default::default(), fast: has("--sleep-fast"), saving: Cell::new(false), full: RefCell::new(None), hole: Cell::new(None), downloads: Default::default(), history: Default::default(), asks: Default::default(),
+            blocker: block::Blocker::new(adspike::load_engine_with(&lists::start_dir(&profile, &lists), &lists), profile.join("blocking-off.txt")), profile, mode: RefCell::new(mode), mute: has("--mute"), test: opt("--debug-port").is_some(), timers: Default::default(), fast: has("--sleep-fast"), saving: Cell::new(false), full: RefCell::new(None), hole: Cell::new(None), downloads: Default::default(), history: Default::default(), asks: Default::default(), settings: Default::default(), lists_updating: Default::default(), lists_error: Default::default(), lists_home: lists.clone(), queue: Default::default(),
             rules: Cell::new(rules),
         });
         APP.with(|x| *x.borrow_mut() = Some(a.clone()));
@@ -803,6 +937,9 @@ fn main() -> Result<()> {
         *a.downloads.dir.borrow_mut() = opt("--download-dir").map(PathBuf::from);
         a.load_downloads();
         a.load_history();
+        a.load_settings();
+        // fresh filter lists a couple of minutes after start, when they are a few days old
+        a.later(120_000, || if let Some(a) = app() { a.update_lists(false); });
         a.tick();
         a.layout();
         ui.Navigate(&HSTRING::from(HOME))?;

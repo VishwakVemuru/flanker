@@ -49,7 +49,7 @@ svg { display: block }
 .dl.fast .track > span { background: linear-gradient(90deg, var(--accent), #5AC8FA, var(--accent)); background-size: 200% 100%; animation: flow 1.2s linear infinite } @keyframes flow { to { background-position: -200% 0 } }
 .dl.gone { opacity: .5 } .dl.gone .nm { text-decoration: line-through }
 /* star in the address field */
-#bar #star { position: absolute; right: 6px; top: 4px; width: 30px; height: 30px; border-radius: 15px; color: var(--dim) } #star:hover { background: var(--hover) } #star[aria-pressed=true] { color: #F5B400 } #star[hidden] { display: none } #form:focus-within #star { display: none }
+#bar #star { position: absolute; right: 6px; top: 4px; width: 30px; height: 30px; border-radius: 15px; color: var(--dim) } #star:hover { background: var(--hover) } #bar #star[aria-pressed=true] { color: #F5B400 } #star[hidden] { display: none } #form:focus-within #star { display: none }
 /* History and Bookmarks: our own pages, drawn where a website would be */
 .inner { position: absolute; inset: 49px 0 0 62px; overflow: auto; scrollbar-width: thin; padding: 34px 32px 60px; background: var(--bg); border-radius: 12px 0 0 0 } .inner[hidden] { display: none } .pinned .inner { left: 248px }
 .col { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px } .top { display: flex; align-items: center; justify-content: space-between } h2 { margin: 0; font-size: 28px; letter-spacing: -.02em }
@@ -79,4 +79,27 @@ svg { display: block }
 #extl { overflow: hidden auto; display: flex; flex-direction: column; gap: 2px } .ex { display: grid; grid-template-columns: 20px 1fr auto auto; align-items: center; gap: 8px; padding: 6px; border-radius: 10px } .ex:hover { background: var(--hover) } .ex img, .ex > svg { width: 18px; height: 18px } .ex .nm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600 } .ex.off .nm, .ex.off img { opacity: .45 }
 .ex input { accent-color: var(--accent) } .ex button { width: 26px; height: 26px; border-radius: 8px; color: var(--dim) } .ex button:hover { background: var(--hover); color: var(--ink) }
 #note { position: absolute; top: 46px; z-index: 6; max-width: 380px; padding: 12px 16px; border-radius: 14px; background: var(--lift); box-shadow: 0 0 0 1px var(--hover), 0 14px 34px var(--shade); font-size: 13px } #note[hidden] { display: none } #note.bad { box-shadow: 0 0 0 1.5px var(--bad), 0 14px 34px var(--shade) }
+/* Settings */
+.card { padding: 6px 18px; border-radius: 16px; background: var(--field) } .card h3 { margin: 14px 0 4px; font-size: 15px } .sec { margin: 22px 0 8px 6px; font-size: 13px; font-weight: 700; color: var(--dim) }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--hover); font-size: 14px } .card .opt:first-child { border-top: 0 } .opt small { display: block; color: var(--dim); font-size: 12.5px; font-weight: 400; margin-top: 2px; line-height: 1.35 } .opt > span:first-child { min-width: 0 }
+.opt select, .opt input[type=text] { font: inherit; font-size: 13.5px; color: var(--ink); background: var(--lift); border: 0; border-radius: 10px; padding: 7px 10px; box-shadow: 0 0 0 1px var(--hover) }
+.opt .seg2 { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--hover) } .seg2 button { height: 30px; padding: 0 14px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--dim) } .seg2 button[aria-pressed=true] { background: var(--lift); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.12) }
+.btn2 { height: 32px; padding: 0 14px; border-radius: 10px; background: var(--lift); font-size: 13px; font-weight: 600; box-shadow: 0 0 0 1px var(--hover) } .btn2:hover { filter: brightness(1.05) } .btn2.main { background: var(--accent); color: #fff; box-shadow: none } .btn2.bad { color: var(--bad) } .btn2:disabled { opacity: .5 }
+.swc { appearance: none; width: 40px; height: 24px; border-radius: 12px; background: var(--hover); position: relative; cursor: pointer; flex-shrink: 0; transition: background .2s } .swc::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 9px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .25s var(--spring) } .swc:checked { background: var(--accent) } .swc:checked::after { transform: translateX(16px) }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 0 } .checks label { display: flex; align-items: center; gap: 6px; font-size: 13.5px } .checks input { accent-color: var(--accent) }
+.plist { display: flex; flex-direction: column } .pitem { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--hover); font-size: 13.5px } .pitem small { color: var(--dim); margin-left: 6px } .muted2 { padding: 10px 0; color: var(--dim); font-size: 13px }
+.done-note { color: var(--good); font-size: 13px; font-weight: 600 }
+/* the shield's menu */
+#shieldp { position: absolute; top: 46px; z-index: 6; width: 320px; padding: 16px 16px 12px; border-radius: 18px; background: var(--lift); box-shadow: 0 0 0 1px var(--hover), 0 16px 40px var(--shade); display: flex; flex-direction: column; gap: 10px; transform-origin: 20px 0 } #shieldp[hidden] { display: none }
+#shieldp .big2 { display: flex; align-items: baseline; gap: 8px } #shieldp .big2 b { font-size: 30px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--good) } #shieldp .big2.off b { color: var(--bad) } #shieldp .site { font-weight: 700; font-size: 15px }
+#shieldp .row3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; padding-top: 10px; border-top: 1px solid var(--hover) } #shieldp small { color: var(--dim); font-size: 12px; line-height: 1.4 } #shieldp .broke { height: 34px; border-radius: 12px; background: var(--field); font-weight: 600; font-size: 13px } #shieldp .broke:hover { background: var(--hover) }
+/* a tab's right-click menu */
+#tabmenu { position: absolute; z-index: 7; width: 220px; padding: 6px; border-radius: 14px; background: var(--lift); box-shadow: 0 0 0 1px var(--hover), 0 14px 36px var(--shade); display: flex; flex-direction: column; transform-origin: 0 0 } #tabmenu[hidden] { display: none }
+#tabmenu button { height: 32px; padding: 0 10px; border-radius: 9px; display: flex; align-items: center; justify-content: flex-start; gap: 10px; font-size: 13.5px } #tabmenu button:hover, #tabmenu button:focus-visible { background: var(--hover); outline: 0 } #tabmenu button svg { color: var(--dim) } #tabmenu hr { width: 100%; height: 1px; margin: 4px 0; border: 0; background: var(--hover) } #tabmenu button:disabled { opacity: .4 }
+.row .mute { color: var(--dim) }
 @media (prefers-reduced-motion: reduce) { *, .move #side { transition: none !important; animation: none !important } }
+
+.opt > span:last-child { display: flex; align-items: center; gap: 8px; flex-shrink: 0 } .btn2.main.bad { background: var(--bad); color: #fff }
+
+/* the sidebar always above the page underneath it, Home included */
+#side { z-index: 8 }

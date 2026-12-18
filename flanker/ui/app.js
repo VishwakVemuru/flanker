@@ -7,7 +7,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const svg = (d, s) => { const n = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(n.namespaceURI, 'path'); for (const [k, v] of [['width', s], ['height', s], ['viewBox', '0 0 256 256'], ['aria-hidden', 'true']]) n.setAttribute(k, v); p.setAttribute('d', d); p.setAttribute('fill', 'currentColor'); n.append(p); return n; };
 const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
 const play = (n, frames, o) => n && !still ? n.animate(frames, { duration: 420, easing: 'cubic-bezier(.3,1.45,.5,1)', ...o }) : null;
-const nice = u => { if (u === 'flanker://history') return 'History'; if (u === 'flanker://bookmarks') return 'Bookmarks'; try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.hostname.replace(/^www\./, '') : u; } catch { return u; } };
+const nice = u => { if (u === 'flanker://settings') return 'Settings'; if (u === 'flanker://history') return 'History'; if (u === 'flanker://bookmarks') return 'Bookmarks'; try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.hostname.replace(/^www\./, '') : u; } catch { return u; } };
 
 let S = { tabs: [], active: 0 }, icons = {}, rows = new Map(), closing = new Set();
 for (const [id, d, s] of [['pin', I.side, 20], ['back', I.back, 20], ['fwd', I.fwd, 20], ['reload', I.reload, 20], ['min', I.min, 16], ['max', I.max, 14], ['quit', I.x, 16]]) $(id).append(svg(d, s));
@@ -17,7 +17,7 @@ const nudge = (id, d) => play($(id).firstChild, [{ transform: 'none' }, { transf
 $('back').onclick = () => { nudge('back', -6); send('back'); };
 $('fwd').onclick = () => { nudge('fwd', 6); send('fwd'); };
 $('reload').onclick = () => { play($('reload').firstChild, [{ transform: 'none' }, { transform: 'rotate(360deg)' }], { duration: 620 }); send('reload'); };
-$('shield').onclick = () => send('shield');
+$('shield').onclick = () => { const p = $('shieldp'); if (p.hidden) openShield(); else closeShield(); };
 for (const id of ['min', 'max', 'quit']) $(id).onclick = () => send(id);
 const url = $('url'), here = () => S.tabs.find(t => t.id === S.active);
 url.onfocus = () => { url.value = here()?.url ?? ''; url.select(); };
@@ -36,6 +36,7 @@ function row(t) {
   const icon = el('span', 'icon'), name = el('span', 'name'), moon = el('span', 'moon', svg(I.moon, 14)), sound = el('span', 'sound', svg(I.sound, 15)), x = el('button', 'x', svg(I.x, 13)); x.title = 'Close tab (Ctrl+W)'; x.setAttribute('aria-label', 'Close tab');
   main.onclick = () => send('show', t.id); n.onkeydown = e => { if (e.target === n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); send('show', t.id); } };
   n.onauxclick = e => { if (e.button === 1) shut(t.id); };
+  n.oncontextmenu = e => { e.preventDefault(); tabMenu(t.id, e.clientX, e.clientY); };
   x.onclick = e => { e.stopPropagation(); shut(t.id); };
   n.append(icon, name, moon, sound, x); n.parts = { icon, name, sound }; n.icon = null; return n;
 }
@@ -44,7 +45,7 @@ function shut(id) { // fold away, then really close
   const a = play(n, [{ height: '38px', opacity: 1, transform: 'none', marginBottom: '0px' }, { height: '38px', opacity: 0, transform: 'translateX(-26px)', marginBottom: '0px', offset: .45 }, { height: '0px', opacity: 0, transform: 'translateX(-26px)', marginBottom: '-2px' }], { duration: 260, easing: 'ease-in-out', fill: 'forwards' });
   a ? a.onfinish = () => send('close', id) : send('close', id);
 }
-function paintIcon(id) { const n = rows.get(id); if (!n) return; const u = S.tabs.find(t => t.id === id)?.url; if (u === 'flanker://history' || u === 'flanker://bookmarks') { const k = u.endsWith('history') ? 'clock' : 'star'; if (n.icon !== k) { n.icon = k; n.parts.icon.replaceChildren(svg(I[k], 18)); } return; } const d = icons[id] || ''; if (n.icon === d) return; n.icon = d; if (d) { const i = new Image(); i.alt = ''; i.src = d; n.parts.icon.replaceChildren(i); } else n.parts.icon.replaceChildren(svg(I.globe, 18)); }
+function paintIcon(id) { const n = rows.get(id); if (!n) return; const u = S.tabs.find(t => t.id === id)?.url; if (u === 'flanker://history' || u === 'flanker://bookmarks' || u === 'flanker://settings') { const k = u.endsWith('history') ? 'clock' : u.endsWith('settings') ? 'gear_six' : 'star'; if (n.icon !== k) { n.icon = k; n.parts.icon.replaceChildren(svg(I[k], 18)); } return; } const d = icons[id] || ''; if (n.icon === d) return; n.icon = d; if (d) { const i = new Image(); i.alt = ''; i.src = d; n.parts.icon.replaceChildren(i); } else n.parts.icon.replaceChildren(svg(I.globe, 18)); }
 let top0 = null;
 function highlight() { // stretches towards the new tab, then its tail catches up
   const on = rows.get(S.active); if (!on) { ind.style.opacity = 0; top0 = null; return; }
@@ -63,11 +64,11 @@ function render(s) {
     if (prev.nextSibling !== n) prev.after(n); prev = n;
     const name = x.title || (x.url ? nice(x.url) : 'New tab'); if (n.parts.name.textContent !== name) n.parts.name.textContent = name;
     const asleep = !!x.sleep && x.id !== s.active; n.classList.toggle('asleep', asleep);
-    n.title = name + (asleep ? ' (asleep: opens when you click it)' : x.why ? ` (kept awake: ${x.why.toLowerCase()})` : ''); n.setAttribute('aria-current', x.id === s.active); n.classList.toggle('busy', x.loading); n.parts.sound.hidden = !x.audio; paintIcon(x.id);
+    n.title = name + (asleep ? ' (asleep: opens when you click it)' : x.why ? ` (kept awake: ${x.why.toLowerCase()})` : '') + (x.muted ? ' (muted)' : ''); n.setAttribute('aria-current', x.id === s.active); n.classList.toggle('busy', x.loading); n.parts.sound.hidden = !(x.audio || x.muted); n.parts.sound.style.opacity = x.muted ? .4 : ''; paintIcon(x.id);
     if (made && rows.size > 1) play(n, [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
   }
   highlight();
-  $('start').hidden = !!t?.url; inner(t);
+  $('start').hidden = !!t?.url; inner(t); prefsShown(t);
   const web = /^(https?|file):/.test(t?.url ?? ''); star.hidden = !/^https?:|^file:/.test(t?.url ?? ''); star.setAttribute('aria-pressed', !!s.starred); star.replaceChildren(svg(s.starred ? I.starred : I.star, 18)); star.title = s.starred ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'; star.setAttribute('aria-label', star.title); $('reload').disabled = !web; const have = s.store && exts.some(x => x.id === s.store); $('addext').hidden = !s.store; $('addext').textContent = have ? 'Added' : 'Add to Flanker'; $('addext').disabled = !!have; $('back').disabled = !s.back; $('fwd').disabled = !s.fwd; $('reload').disabled = !t?.url;
   if (document.activeElement !== url || before?.id !== t?.id) { url.value = nice(t?.url ?? ''); }
   const c = $('form').classList; c.toggle('done', c.contains('loading') && !t?.loading); c.toggle('loading', !!t?.loading);
@@ -94,6 +95,9 @@ let full = false;
 function enter() { clearTimeout(timer); if (open || S.pinned || full) return; t0 = performance.now(); ready = here()?.url ? picture() : null; timer = setTimeout(slide, 110); }
 async function slide() {
   if (open) return; open = true; const page = ready; let ok = true;
+  // no website behind (Home, Settings): no picture either, and nothing left over from the last opening
+  if (!page) { finish(); send('cut', 0); }
+  root.classList.toggle('onhome', !page); // over our own pages the glass can simply blur what is behind it
   if (page) { ok = await paint(await page); if (!open) return; root.classList.add('showing'); root.classList.toggle('plain', !ok); await frame(); send('cut', W); await frame(); if (!open) { finish(); return; } } else root.classList.remove('plain');
   root.classList.add('move', 'open'); timings.push(Math.round(performance.now() - t0));
   if (!still) side.querySelectorAll('.name').forEach((n, i) => i < 24 && n.animate([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: i * 14, easing: 'ease-out', fill: 'backwards' }));
@@ -103,9 +107,10 @@ async function refresh() { // keep what is behind the glass alive, gently
   const me = ++loop; while (open && me === loop) { await new Promise(r => setTimeout(r, 450)); if (!open || me !== loop) return; const d = await picture(); if (open && me === loop) await paint(d); }
 }
 const finish = () => { root.classList.remove('showing', 'move'); $('strip').removeAttribute('src'); };
-function leave() { clearTimeout(timer); timer = setTimeout(hide, open ? 240 : 0); }
+function leave() { if (!$('tabmenu').hidden) return; clearTimeout(timer); timer = setTimeout(hide, open ? 240 : 0); }
 function hide() { if (!open) return; open = false; loop++; root.classList.remove('open'); setTimeout(async () => { if (open) return; send('cut', 0); await frame(); await frame(); if (!open) finish(); }, still ? 0 : 250); }
 side.onmouseenter = enter; side.onmouseleave = leave;
+addEventListener('blur', () => { if (open) hide(); }); // a click into the website
 side.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) enter(); }); side.addEventListener('focusout', leave);
 $('pin').onclick = () => { clearTimeout(timer); open = false; loop++; root.classList.remove('open', 'showing', 'move'); send('pin', S.pinned ? 0 : 1); };
 addEventListener('resize', () => { map(); if (open) hide(); });
@@ -214,7 +219,7 @@ function inner(t) { // which of our own pages to show
 // suggestions
 const sug = $('sug'); let sel = -1, sitems = [], holed = false;
 // one hole in the website covers whatever of ours is open over it
-const hole = () => { const r = [sug, $('ask'), $('note')].filter(n => !n.hidden).map(n => n.getBoundingClientRect()); if (!r.length) { if (holed) send('hole', ''); holed = false; return; } const x = Math.min(...r.map(b => b.left)), y = Math.min(...r.map(b => b.top)), w = Math.max(...r.map(b => b.right)) - x, h = Math.max(...r.map(b => b.bottom)) - y; send('hole', [x, y, w, h].map(Math.round).join(',')); holed = true; };
+const hole = () => { const r = [sug, $('ask'), $('note'), $('shieldp'), $('tabmenu')].filter(n => !n.hidden).map(n => n.getBoundingClientRect()); if (!r.length) { if (holed) send('hole', ''); holed = false; return; } const x = Math.min(...r.map(b => b.left)), y = Math.min(...r.map(b => b.top)), w = Math.max(...r.map(b => b.right)) - x, h = Math.max(...r.map(b => b.bottom)) - y; send('hole', [x, y, w, h].map(Math.round).join(',')); holed = true; };
 const looksLikeAddress = v => /^(https?:\/\/|file:\/\/\/|[a-z]:[\\/]|localhost)/i.test(v) || (!/\s/.test(v) && /^[^/?#]+\.[a-z]{2,}([/:?#]|$)/i.test(v));
 function suggestions(s) {
   if (s.q !== url.value || document.activeElement !== url) return;
@@ -279,6 +284,72 @@ function extnote(n) {
   const was = box.hidden; box.hidden = false; hole(); if (was) play(box, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 260 });
   if (n.state !== 'getting') noteTimer = setTimeout(() => { box.hidden = true; hole(); }, n.state === 'failed' ? 8000 : 4000);
 }
+// ---- Settings ----
+const SETTINGS = 'flanker://settings'; let pv = null, perms = [], cleared = false;
+$('toset').append(svg(I.gear_six, 18), el('span', '', 'Settings')); $('toset').onclick = () => send('page', SETTINGS);
+const KINDS = { 1: 'Microphone', 2: 'Camera', 3: 'Location', 4: 'Notifications', 5: 'Motion sensors', 6: 'Clipboard', 7: 'Several downloads', 8: 'Edit files', 9: 'Autoplay', 10: 'Fonts', 11: 'Music devices', 12: 'Window management' };
+const opt = (label, note, ...ctl) => el('div', 'opt', el('span', '', label, ...(note ? [el('small', '', note)] : [])), el('span', '', ...ctl));
+const swc = (on, f) => { const i = el('input', 'swc'); i.type = 'checkbox'; i.checked = on; i.setAttribute('role', 'switch'); i.onchange = () => f(i.checked); return i; };
+const btn = (t, f, cls = '') => { const b = el('button', 'btn2 ' + cls, t); b.type = 'button'; b.onclick = f; return b; };
+const put = o => send('settings', 'set:' + JSON.stringify(o));
+const since = t => { if (!t) return 'never'; const d = Math.round((Date.now() / 1000 - t) / 86400); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
+function drawPrefs() {
+  if (!pv) return; const v = pv.values;
+  const theme = el('div', 'seg2', ...[['system', 'Match Windows'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', (v.theme || 'system') === k); b.onclick = () => put({ theme: k }); return b; }));
+  const eng = el('select'); for (const e of pv.engines) { const o = el('option', '', e.name); o.value = e.id; o.selected = e.id === v.search; eng.append(o); } eng.onchange = () => put({ search: eng.value });
+  const L = pv.lists || {};
+  const offList = pv.blockingOff.length ? el('div', 'plist', ...pv.blockingOff.map(s => el('div', 'pitem', el('span', '', s), btn('Block ads again', () => send('settings', 'unblockoff:' + s))))) : el('div', 'muted2', 'Blocking is on for every site.');
+  const permList = perms.length ? el('div', 'plist', ...perms.map(p => el('div', 'pitem', el('span', '', p.origin.replace(/^https?:\/\//, '').replace(/\/$/, ''), el('small', '', `${KINDS[p.kind] || 'Permission'}: ${p.allowed ? 'allowed' : 'blocked'}`)), btn('Reset', () => send('settings', `resetperm:${p.kind}|${p.origin}`))))) : el('div', 'muted2', 'No site has asked for anything yet.');
+  const what = [['history', 'History', true], ['cookies', 'Cookies and site data', false], ['cache', 'Cached pictures and files', true], ['downloads', 'Download list', false], ['passwords', 'Saved passwords', false], ['autofill', 'Form fill-in data', false]].map(([k, t, on]) => { const c = el('input'); c.type = 'checkbox'; c.value = k; c.checked = on; return el('label', '', c, t); });
+  const span = el('select'); for (const [s, t] of [[3600, 'The last hour'], [86400, 'The last day'], [604800, 'The last 7 days'], [0, 'All time']]) { const o = el('option', '', t); o.value = s; span.append(o); }
+  const checks = el('div', 'checks', ...what);
+  const clear = btn('Clear data', () => { const w = what.map(l => l.firstChild).filter(c => c.checked).map(c => c.value); if (!w.length) return; cleared = false; send('settings', 'clear:' + JSON.stringify({ what: w, span: +span.value })); clear.disabled = true; clear.textContent = 'Clearing…'; }, 'main bad');
+  $('pl').replaceChildren(
+    el('div', 'sec', 'Appearance'), el('div', 'card', opt('Light or dark', 'For Flanker and for websites that offer both.', theme)),
+    el('div', 'sec', 'Search'), el('div', 'card', opt('Search engine', 'Used when what you type is not an address.', eng)),
+    el('div', 'sec', 'Downloads'), el('div', 'card', opt('Save files to', pv.downloadDir, btn('Change', () => send('settings', 'pickdir'))), opt('Fast downloads', 'Big files come down over several connections when the server allows it.', el('span', 'done-note', 'On'))),
+    el('div', 'sec', 'Ad blocking'), el('div', 'card', opt('Block ads and trackers', 'Turning this off shows ads on every site.', swc(v.blocking !== false, x => put({ blocking: x }))),
+      opt('Filter lists', L.updating ? 'Downloading new lists…' : L.error ? L.error : `Updated ${since(L.updated)}. They update by themselves every few days.`, btn(L.updating ? 'Updating…' : 'Update now', () => send('settings', 'update'))),
+      el('div', 'opt', el('span', '', 'Sites where blocking is off', el('small', '', 'You turned it off with the shield next to the address.'))), offList),
+    el('div', 'sec', 'Memory'), el('div', 'card', opt('Sleep unused tabs', 'After 5 minutes they pause, after 20 they leave memory. Never while playing sound, on a call or holding unsent text.', swc(rules.on, x => { rules.on = x; send('sleep', JSON.stringify(rules)); })),
+      opt('Memory limit', 'Over the limit, the tabs you have not used for longest sleep first.', (() => { const s = el('select'); for (const m of [600, 800, 1000, 1500, 2000, 3000, 4000]) { const o = el('option', '', (m / 1000).toFixed(1) + ' GB'); o.value = m; o.selected = m === rules.limit; s.append(o); } s.onchange = () => { rules.limit = +s.value; send('sleep', JSON.stringify(rules)); }; return s; })())),
+    el('div', 'sec', 'Clear browsing data'), el('div', 'card', checks, opt('From', '', span, ' ', clear), ...(cleared ? [el('div', 'muted2 done-note', 'Cleared.')] : [])),
+    el('div', 'sec', 'Site permissions'), el('div', 'card', el('div', 'opt', el('span', '', 'Your answers to sites', el('small', '', 'Reset one to be asked again next time.'))), permList),
+    el('div', 'sec', 'About'), el('div', 'card', opt('Flanker 0.5', 'Open source, GPL-3.0. Everything you do stays on this PC.', btn('Source code', () => send('newtab', 'https://github.com/VishwakVemuru/flanker')))));
+}
+function prefsShown(t) {
+  const on = t?.url === SETTINGS; $('prefs').hidden = !on;
+  if (on && !prefsShown.on) { send('settings', 'get'); send('settings', 'perms'); } prefsShown.on = on;
+}
+// ---- the shield's menu: how much was blocked here, on/off for this site, and "this site is broken" ----
+let brokeNote = false;
+function drawShield() {
+  const p = $('shieldp'), t = here(); if (p.hidden || !t) return;
+  const sw = el('input', 'swc'); sw.type = 'checkbox'; sw.checked = !S.off; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', 'Block ads on this site'); sw.onchange = () => { brokeNote = false; send('shield'); };
+  const broke = el('button', 'broke', 'This site is broken'); broke.type = 'button'; broke.onclick = () => { brokeNote = true; send('broken'); };
+  p.replaceChildren(el('div', 'site', nice(t.url)), el('div', 'big2' + (S.off ? ' off' : ''), el('b', '', S.off ? 'Off' : String(S.blocked || 0)), el('span', '', S.off ? 'Ads are shown on this site' : 'ads and trackers blocked on this page')),
+    el('div', 'row3', el('span', '', 'Block ads on this site'), sw),
+    ...(brokeNote && S.off ? [el('small', '', 'Blocking is off here and the page reloaded. Turn it back on any time with the switch above.')] : S.off ? [] : [broke, el('small', '', 'If something on this page does not work, this turns blocking off for this site only.')]));
+}
+function openShield() { const p = $('shieldp'), b = $('shield').getBoundingClientRect(); p.style.left = Math.max(8, b.left - 8) + 'px'; brokeNote = false; p.hidden = false; drawShield(); hole(); play(p, [{ opacity: 0, transform: 'translateY(-6px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 240 }); }
+function closeShield() { const p = $('shieldp'); if (!p.hidden) { p.hidden = true; hole(); } }
+addEventListener('pointerdown', e => { if (!e.target.closest('#shieldp, #shield')) closeShield(); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape') closeShield(); });
+addEventListener('blur', closeShield); // a click on the website itself
+// ---- a tab's right-click menu ----
+function tabMenu(id, x, y) {
+  const m = $('tabmenu'), t = S.tabs.find(t => t.id === id); if (!t) return;
+  const idx = S.tabs.indexOf(t), item = (icon, label, act, ok = true) => { const b = el('button', '', svg(I[icon] || I.globe, 16), label); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.disabled = !ok; b.onclick = () => { closeTabMenu(); if (act === 'close') shut(id); else send('tab', act + ':' + id); }; return b; };
+  m.replaceChildren(item('plus', 'New tab below', 'new'), item('reload', 'Reload', 'reload', !!t.url), item('plus', 'Duplicate', 'dup', !!t.url && !t.url.startsWith('flanker:')),
+    item('sound', t.muted ? 'Unmute site' : 'Mute site', 'mute', !t.sleep && /^https?:/.test(t.url)), item('moon', 'Put to sleep', 'sleep', id !== S.active && !t.sleep && !t.why), el('hr'),
+    item('x', 'Close', 'close'), item('x', 'Close other tabs', 'others', S.tabs.length > 1), item('x', 'Close tabs below', 'below', idx < S.tabs.length - 1), el('hr'), item('reload', 'Reopen closed tab', 'reopen'));
+  m.hidden = false; const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.min(x, innerWidth - w - 8) + 'px'; m.style.top = Math.min(y, innerHeight - h - 8) + 'px';
+  hole(); play(m, [{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'none' }], { duration: 160 }); m.querySelector('button:not(:disabled)')?.focus();
+}
+function closeTabMenu() { const m = $('tabmenu'); if (!m.hidden) { m.hidden = true; hole(); if (!side.matches(':hover')) leave(); } }
+addEventListener('pointerdown', e => { if (!e.target.closest('#tabmenu')) closeTabMenu(); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape') closeTabMenu(); });
+addEventListener('blur', closeTabMenu);
 // ---- a sleeping tab wakes up: its last picture, softly, until the live page has drawn itself ----
 function wake(w) { const i = $('wakeimg'); if (w.preview) i.src = 'data:image/jpeg;base64,' + w.preview; else i.removeAttribute('src'); root.classList.add('waking'); }
 function woke() { root.classList.remove('waking'); $('wakeimg').removeAttribute('src'); }
@@ -292,15 +363,20 @@ chrome.webview.addEventListener('message', ({ data: m }) => {
   if (m.suggest) suggestions(m.suggest);
   if (m.ask) { asks.push(m.ask); showAsk(); }
   if (m.extensions) extensions(m.extensions);
+  if (m.settings) { pv = m.settings; drawPrefs(); }
+  if (m.perms) { perms = m.perms; drawPrefs(); }
+  if (m.cleared) { cleared = true; drawPrefs(); }
   if (m.extnote) extnote(m.extnote);
   if ('unask' in m) { asks = asks.filter(a => a.id !== m.unask); showAsk(); }
   if (m.wake) wake(m.wake);
   if (m.woke) woke();
-  if (m.state) { render(m.state); showAsk(); }
+  if (m.state) { const was = S.active; render(m.state); showAsk(); if (m.state.active !== was) closeShield(); else drawShield(); }
   if (m.icon) { icons[m.icon.id] = m.icon.data; paintIcon(m.icon.id); }
   if (m.sites) { window.siteList = m.sites; sites(m.sites); }
   if ('peek' in m && waiting) { const r = waiting; waiting = null; r(m.peek ?? ''); }
   if (m.focus) url.focus();
+  // Flanker saw the pointer leave over the website: close the sidebar now
+  if (m.unpeek && open && $('tabmenu').hidden) hide();
   if ('full' in m) { full = m.full; clearTimeout(timer); if (m.full && open) { open = false; loop++; root.classList.remove('open', 'showing', 'move'); } }
 });
 send('ready');

@@ -7,7 +7,9 @@ use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{core::{w, Interface, Result, HSTRING}, Win32::UI::Shell::SHCreateMemStream};
 
 pub struct Blocker {
-    engine: Engine,
+    pub(crate) engine: RefCell<Engine>,
+    /// Blocking switched off everywhere in Settings.
+    all_off: std::cell::Cell<bool>,
     /// Sites where the user switched blocking off.
     off: RefCell<HashSet<String>>,
     file: PathBuf,
@@ -25,9 +27,13 @@ fn full_host(url: &str) -> String {
 impl Blocker {
     pub fn new(engine: Engine, file: PathBuf) -> Self {
         let off = std::fs::read_to_string(&file).unwrap_or_default().lines().filter(|l| !l.is_empty()).map(String::from).collect();
-        Self { engine, off: RefCell::new(off), file }
+        Self { engine: RefCell::new(engine), all_off: Default::default(), off: RefCell::new(off), file }
     }
-    pub fn is_off(&self, url: &str) -> bool { self.off.borrow().contains(&site(url)) }
+    pub fn is_off(&self, url: &str) -> bool { self.all_off.get() || self.off.borrow().contains(&site(url)) }
+    pub fn set_all(&self, on: bool) { self.all_off.set(!on); }
+    pub fn off_sites(&self) -> Vec<String> { let mut v: Vec<String> = self.off.borrow().iter().cloned().collect(); v.sort(); v }
+    /// Blocking on (`off` false) or off for one site.
+    pub fn set_site(&self, s: &str, off: bool) { { let mut o = self.off.borrow_mut(); if off { o.insert(s.to_string()); } else { o.remove(s); } } let _ = std::fs::write(&self.file, self.off.borrow().iter().cloned().collect::<Vec<_>>().join("\n")); }
     pub fn toggle(&self, url: &str) {
         let s = site(url);
         if s.is_empty() { return; }
@@ -38,7 +44,7 @@ impl Blocker {
 
     /// The site's own scriptlets, wrapped so they only run on exactly that host.
     fn script(&self, url: &str) -> Option<String> {
-        let r = self.engine.url_cosmetic_resources(url);
+        let r = self.engine.borrow().url_cosmetic_resources(url);
         if r.injected_script.is_empty() { return None; }
         Some(format!(
             "(function(){{if(location.hostname!=={h})return;\n\
@@ -50,11 +56,11 @@ impl Blocker {
 
     /// Elements to hide on `url`, what must never be hidden, and whether generic rules apply.
     pub fn hide(&self, url: &str) -> (Vec<String>, HashSet<String>, bool) {
-        let r = self.engine.url_cosmetic_resources(url);
+        let r = self.engine.borrow().url_cosmetic_resources(url);
         (r.hide_selectors.into_iter().collect(), r.exceptions, !r.generichide)
     }
     pub fn hide_for(&self, classes: &[String], ids: &[String], keep: &HashSet<String>) -> Vec<String> {
-        self.engine.hidden_class_id_selectors(classes, ids, keep)
+        self.engine.borrow().hidden_class_id_selectors(classes, ids, keep)
     }
 }
 
@@ -96,7 +102,9 @@ pub fn before_navigation(wv: &ICoreWebView2, tab: &Rc<Tab>, e: &ICoreWebView2Nav
     if form.as_bool() { load_rules(wv, tab, &url, || {}); return Ok(()); } // a submitted form cannot be sent twice
     let (v, u, id) = (wv.clone(), url.clone(), tab.id);
     crate::note(&format!("navigation starting {url}"));
-    if load_rules(wv, tab, &url, move || unsafe { if app().and_then(|a| a.tab(id)).is_some() { let _ = v.Navigate(&HSTRING::from(u)); } }) {
+    // a replacing navigation (Back into history from before a sleep) must replace again after the pause, not add an entry
+    let replace = tab.replacing.get();
+    if load_rules(wv, tab, &url, move || unsafe { if app().and_then(|a| a.tab(id)).is_some() { if replace { let _ = v.ExecuteScript(&HSTRING::from(format!("location.replace({})", serde_json::json!(u))), None); } else { let _ = v.Navigate(&HSTRING::from(u)); } } }) {
         tab.restarting.set(true);
         crate::note("held until rules load");
         unsafe { e.SetCancel(true)?; }
@@ -133,7 +141,7 @@ pub fn install(env: &ICoreWebView2Environment, wv: &ICoreWebView2, tab: &Rc<Tab>
                 _ => "other",
             };
             if let Ok(r) = Request::new(&url, &top, kind, &take(|p| req.Method(p))) {
-                let res = a.blocker.engine.check_network_request(&r);
+                let res = a.blocker.engine.borrow().check_network_request(&r);
                 if res.should_block() {
                     tab.blocked.set(tab.blocked.get() + 1);
                     a.changed();

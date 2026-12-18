@@ -61,3 +61,28 @@
 
 /* the quote wraps before it reaches the corner buttons */
 #start.home .bc { max-width: min(38%, 560px) } #start.home .bl { max-width: 26% }
+
+/* hidden means hidden: Home must not show through Settings, History or Bookmarks */
+#start.home[hidden] { display: none }
+/* still clock: its place depends only on the window, never on what is under it */
+.hmid { top: max(9%, calc(44% - 175px)); transform: none }
+/* To-do now top left: its panel opens downward from there */
+.hp.fromtop { left: 16px; right: auto; top: 58px; bottom: auto; transform-origin: 10% 0 }
+/* search now bottom right, growing to the left */
+#start.home .br #search { width: 220px } #start.home .br #search:hover, #start.home .br #search:focus-within { width: 340px }
+/* most-visited tiles centred under the clock */
+#sites.home-sites { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px 18px; width: min(560px, 90vw) } #sites.home-sites button { width: 92px }
+/* Home's settings: solid enough to read, real buttons, room for the key */
+#hset .sheet { font-size: 15px; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(30px) saturate(150%) }
+#hset .snav button { font-size: 15px; height: 40px } #hset .spane h3 { font-size: 22px } #hset .spane p { font-size: 14px } #hset .spane .field { font-size: 15px; min-height: 54px } #hset .spane small { font-size: 13px }
+#hset .sbtn { height: 36px; padding: 0 16px; border-radius: 11px; background: var(--field); color: var(--ink) !important; font-size: 14px; font-weight: 600; box-shadow: 0 0 0 1px var(--hover) } #hset .sbtn.main { background: var(--accent); color: #fff !important; box-shadow: none } #hset .sbtn:hover { filter: brightness(1.08) }
+#hset .spane .field > span:last-child { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end } #hset .spane input[type=text] { width: 300px; max-width: 42vw; font-size: 14px; padding: 8px 10px }
+/* the sidebar over Home: frosted glass, not a dark smear */
+.open.onhome #side { background: color-mix(in srgb, var(--bg) 45%, transparent); backdrop-filter: blur(26px) saturate(170%) }
+/* room for everything at the bottom: the quote sits just above the row of credit, buttons and search */
+#start.home .bc { bottom: 58px; max-width: min(56%, 640px) }
+/* the clock scales with the window's height too, so focus and tiles always fit above the quote */
+#clock { font-size: clamp(72px, min(15vw, 20vh), 190px) } #greet { font-size: clamp(22px, min(3.4vw, 4.6vh), 44px) }
+.hmid { top: max(7%, calc(40% - 19vh)) }
+#sites.home-sites { margin-top: 24px; gap: 14px } #sites.home-sites .tile { width: 54px; height: 54px; border-radius: 15px } #sites.home-sites .tile img { width: 26px; height: 26px } #sites.home-sites button { width: 78px; font-size: 12px }
+#start.home .br #search { width: 200px }

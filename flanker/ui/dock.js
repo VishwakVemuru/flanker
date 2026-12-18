@@ -96,7 +96,11 @@
   }
   // Reading down the page: step aside. Scrolling up, stopping at the end, or moving the mouse near the bottom brings it back.
   let last = scrollY; const away = on => dock.classList.toggle('away', on && !CFG.test && !dock.classList.contains('finding'));
-  addEventListener('scroll', () => { const y = scrollY, d = y - last; if (Math.abs(d) > 24) { away(d > 0 && y + innerHeight < document.documentElement.scrollHeight - 40); last = y; } }, { passive: true });
+  // out of the way unless wanted: it shows when the pointer nears the bottom or you scroll up, and leaves again after a moment
+  let idle; const wake = () => { away(false); clearTimeout(idle); idle = setTimeout(() => away(true), 2200); };
+  addEventListener('scroll', () => { const y = scrollY, d = y - last; if (Math.abs(d) > 24) { if (d > 0) away(true); else wake(); last = y; } }, { passive: true });
+  addEventListener('mousemove', e => { if (e.clientY > innerHeight - 110) wake(); }, { passive: true });
+  idle = setTimeout(() => away(true), 2500);
   addEventListener('pointermove', e => { if (innerHeight - e.clientY < 120) away(false); }, { passive: true });
   let t; addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(ink, 140); }, { passive: true, capture: true }); addEventListener('resize', () => ink());
   document.addEventListener('fullscreenchange', () => { host.hidden = !!document.fullscreenElement; if (!host.hidden) show(); });

@@ -8,7 +8,9 @@ const L = 'http://localhost:9557', R = {}
 const f = await launch(['--sleep-fast', '--chromium', '--use-fake-device-for-media-stream', '--tabs', [`${L}/typed`, `${L}/call`, 'https://www.youtube.com/watch?v=JGwWNGJdvx8', `${L}/long`, 'https://en.wikipedia.org/wiki/Moon', `${L}/store`, 'https://example.com'].join(',')])
 const S = () => f.ui.run('S.tabs.map(t=>`${(t.title||t.url).slice(0,18)}: ${t.sleep||"awake"}${t.why?" ("+t.why+")":""}`)'), go = async n => { await f.ui.run(`send('show', S.tabs[${n}].id)`); await sleep(400) }
 try {
-  await sleep(5000); const ty = await f.page('/typed'); await ty.click(100, 50); await ty.send('Input.insertText', { text: 'half-written reply' })
+  // tabs opened together now load a few at a time: visit each once, as a person would
+  await sleep(3000); for (let i = 6; i >= 0; i--) { await f.ui.run(`send('show', S.tabs[${i}].id)`); await sleep(1500) }
+  await sleep(3000); const ty = await f.page('/typed'); await ty.click(100, 50); await ty.send('Input.insertText', { text: 'half-written reply' })
   await go(2); await sleep(5000); await go(3); const lo = await f.page('/long'); await lo.run('scrollTo(0,6000)'); await sleep(300)
   await go(5); const st = await f.page('/store'); R['storage before'] = await st.run('document.title')
   await go(6); R['a moment later'] = await S(); await sleep(26000); R['after the sleep timers'] = await S(); R['web views still alive'] = (await f.list()).length - 1

@@ -17,7 +17,7 @@ const ico = (k, s = 18) => svg(I[k] || I.globe, s);
 // ---- layout ----
 const bgA = el('div', 'bg'), bgB = el('div', 'bg'), veil = el('div', 'veil');
 const search = $('search'); search.prepend(ico('search', 17));
-const tl = el('div', 'hc tl', search);
+const tl = el('div', 'hc tl');
 const wx = B('hbtn', ''); wx.id = 'wx'; wx.title = 'Weather'; const pins = el('div'); pins.id = 'pins';
 const tr = el('div', 'hc tr', wx, pins);
 const clock = el('div'); clock.id = 'clock'; const greet = el('div'); greet.id = 'greet';
@@ -28,7 +28,8 @@ const gear = B('hbtn', ico('gear_six', 20)); gear.id = 'hgear'; gear.title = 'Se
 const credit = el('div'); credit.id = 'credit'; const bl = el('div', 'hc bl', gear, credit);
 const quote = el('div'); quote.id = 'quote'; const bc = el('div', 'hc bc', quote);
 const bTimer = B('hbtn', ico('timer'), el('span', 'n', 'Focus')), bCount = B('hbtn', ico('hourglass_medium'), el('span', 'n', 'Countdowns')), bTodo = B('hbtn', ico('list_checks'), el('span', 'n', 'To-do'));
-const br = el('div', 'hc br', bTimer, bCount, bTodo);
+// as you asked: To-do top left, search bottom right
+tl.append(bTodo); const br = el('div', 'hc br', bTimer, bCount, search);
 H.replaceChildren(bgA, bgB, veil, tl, tr, mid, bl, bc, br);
 
 // ---- panels that open above their button ----
@@ -133,6 +134,7 @@ const wxp = panel(wx, 'Weather', p => {
 // ---- to-do lists ----
 let todoNew = '';
 const todo = panel(bTodo, 'To-do', p => {
+  p.classList.add('fromtop');
   const L = st.lists.find(l => l.id === st.list) || st.lists[0]; st.list = L.id;
   const lists = el('div', 'lists', ...st.lists.map(l => { const b = B('', l.name, el('span', 'cnt', String(l.items.filter(i => !i.done).length || ''))); b.setAttribute('aria-pressed', l.id === L.id); b.onclick = () => { st.list = l.id; save(); todo.rebuild(); }; b.ondblclick = () => { if (l.id === 'today' || l.id === 'inbox') return; const n = prompt('Rename list', l.name); if (n?.trim()) { l.name = n.trim(); save(); todo.rebuild(); } }; return b; }), (() => { const b = B('', '+ New list'); b.onclick = () => { const n = prompt('Name of the new list'); if (n?.trim()) { const l = { id: uid(), name: n.trim(), items: [] }; st.lists.push(l); st.list = l.id; save(); todo.rebuild(); } }; return b; })());
   const items = L.items.length ? L.items.map(it => { const t = B('tick', svg(I.check, 13)); t.setAttribute('role', 'checkbox'); t.setAttribute('aria-checked', it.done); const rm = B('rm', svg(I.x, 13)); rm.setAttribute('aria-label', 'Delete'); const r = el('div', 'ti' + (it.done ? ' done' : ''), t, el('span', 'tx', it.text), rm); t.onclick = () => { it.done = !it.done; save(); todo.rebuild(); drawTodoButton(); }; rm.onclick = () => { L.items = L.items.filter(x => x !== it); save(); todo.rebuild(); drawTodoButton(); }; return r; }) : [el('div', 'muted', L.id === 'today' ? 'Nothing for today yet. Add something below.' : 'This list is empty.')];
@@ -229,8 +231,8 @@ let hasKey = false;
 // ---- draw everything ----
 function draw() {
   const named = !!st.name;
-  askname.hidden = named; greet.hidden = !named || !st.show.greet; tl.hidden = !st.show.search;
-  bTodo.hidden = !st.show.todo; bTimer.hidden = !st.show.timer; bCount.hidden = !st.show.counts; br.hidden = !(st.show.todo || st.show.timer || st.show.counts);
+  askname.hidden = named; greet.hidden = !named || !st.show.greet; search.hidden = !st.show.search; tl.hidden = !st.show.todo;
+  bTodo.hidden = !st.show.todo; bTimer.hidden = !st.show.timer; bCount.hidden = !st.show.counts; br.hidden = !(st.show.search || st.show.timer || st.show.counts);
   sites.hidden = !st.show.sites; drawFocus(); drawQuote(); drawTodoButton(); weather(); drawPins(); tick(); photo();
   for (const [p] of panels) if (!p.hidden) p.rebuild();
 }

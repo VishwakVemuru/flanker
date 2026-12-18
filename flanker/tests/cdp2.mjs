@@ -18,7 +18,7 @@ export const sweep = profile => { try { execFileSync('powershell', ['-NoProfile'
 export async function launch(args = [], port = 9377, fresh = true, profile = 'profile-test2') {
   // helpers of a test copy that was killed can still be starting up; keep clearing until the folder is free
   for (let i = 0; ; i++) { sweep(profile); await sleep(800); try { if (fresh) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); break } catch (e) { if (i > 8) throw e } }
-  const app = spawn('target/release/flanker.exe', ['--debug-port', String(port), '--mute', '--profile', profile, ...args], { stdio: 'ignore' })
+  const app = spawn('target/release/flanker.exe', ['--debug-port', String(port), '--mute', '--profile', profile, ...(process.env.SHOW ? [] : ['--offscreen']), ...args], { stdio: 'ignore' })
   const list = async () => { try { return (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter(t => t.type === 'page') } catch { return [] } }
   let l; for (let i = 0; i < 80; i++) { await sleep(250); l = await list(); if (l.some(t => t.url.startsWith('https://flanker.example'))) break }
   const ui = await attach(l.find(t => t.url.startsWith('https://flanker.example')))

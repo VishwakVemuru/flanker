@@ -60,6 +60,8 @@ impl App {
         if self.active.get() == t.id && self.full.borrow().is_some() { self.set_full(false, false); }
         let Some((_, c)) = t.view.borrow_mut().take() else { return };
         unsafe { let _ = c.Close(); }
+        // the Back list lives on without the page
+        { let n = std::mem::take(&mut *t.native.borrow_mut()); let mut p = t.past.borrow_mut(); p.extend(n); let k = p.len().saturating_sub(50); p.drain(..k); }
         t.page.forget();
         t.state.set(State::Gone);
         t.loading.set(false);
@@ -127,6 +129,9 @@ impl App {
     pub fn tick(self: &Rc<App>) {
         let (freeze_after, sleep_after, every) = timing(self.fast);
         let rules = self.rules.get();
+        // a page stuck loading for over a minute stops holding up the tabs waiting their turn
+        for t in self.tabs.borrow().iter() { if t.loading.get() && t.id != self.active.get() && t.last.get().elapsed().as_secs() > 60 { t.loading.set(false); } }
+        self.pump();
         let tabs: Vec<Rc<Tab>> = self.tabs.borrow().clone();
         for t in tabs.iter().filter(|t| t.id != self.active.get() && t.view.borrow().is_some()) {
             let idle = t.last.get().elapsed().as_secs();
@@ -216,7 +221,7 @@ impl App {
         self.later(1000, move || { a.saving.set(false); a.save(); });
     }
     pub fn save(&self) {
-        let tabs: Vec<serde_json::Value> = self.tabs.borrow().iter().filter(|t| !t.url.borrow().is_empty()).map(|t| serde_json::json!({ "url": *t.url.borrow(), "title": *t.title.borrow(), "icon": *t.icon.borrow(), "scroll": t.scroll.get(), "active": t.id == self.active.get() })).collect();
+        let tabs: Vec<serde_json::Value> = self.tabs.borrow().iter().filter(|t| !t.url.borrow().is_empty()).map(|t| { let past = keep_past(t); serde_json::json!({ "url": *t.url.borrow(), "title": *t.title.borrow(), "icon": *t.icon.borrow(), "scroll": t.scroll.get(), "active": t.id == self.active.get(), "past": past }) }).collect();
         let (file, tmp) = (self.profile.join("session.json"), self.profile.join("session.json.tmp"));
         if std::fs::write(&tmp, serde_json::json!({ "v": 1, "tabs": tabs }).to_string()).is_ok() { let _ = std::fs::rename(&tmp, &file); }
     }
@@ -235,6 +240,7 @@ impl App {
             *t.title.borrow_mut() = x["title"].as_str().unwrap_or("").into();
             *t.icon.borrow_mut() = x["icon"].as_str().unwrap_or("").into();
             t.scroll.set(x["scroll"].as_f64().unwrap_or(0.0));
+            *t.past.borrow_mut() = x["past"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
             t.state.set(State::Gone);
             if x["active"] == true || active.is_none() { active = Some(t.id); }
         }
@@ -243,3 +249,6 @@ impl App {
         true
     }
 }
+
+/// The last 50 Back entries of a tab, its own and those from before it slept.
+fn keep_past(t: &crate::Tab) -> Vec<String> { let mut p: Vec<String> = t.past.borrow().iter().chain(t.native.borrow().iter()).cloned().collect(); let k = p.len().saturating_sub(50); p.drain(..k); p }

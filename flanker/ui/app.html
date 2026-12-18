@@ -20,13 +20,16 @@
 </main>
 <main id="hist" class="inner" hidden aria-label="History"><div class="col"><div class="top"><h2>History</h2><button type="button" id="clear">Clear history</button></div><div id="clearwhat" hidden><span>Clear visits from</span><button type="button" data-span="3600">the last hour</button><button type="button" data-span="86400">today</button><button type="button" data-span="604800">the last 7 days</button><button type="button" data-span="0">all time</button></div><input id="hq" class="find" type="search" placeholder="Search history" spellcheck="false" autocomplete="off" aria-label="Search history"><div id="hl"></div><button type="button" id="hmore" hidden>Show older</button></div></main>
 <main id="marks" class="inner" hidden aria-label="Bookmarks"><div class="col"><div class="top"><h2>Bookmarks</h2></div><input id="mq" class="find" type="search" placeholder="Search bookmarks" spellcheck="false" autocomplete="off" aria-label="Search bookmarks"><div id="ml"></div></div></main>
+<main id="prefs" class="inner" hidden aria-label="Settings"><div class="col"><div class="top"><h2>Settings</h2></div><div id="pl"></div></div></main>
 <div id="sug" hidden role="listbox" aria-label="Suggestions"></div>
 <div id="note" hidden role="status"></div>
+<div id="tabmenu" hidden role="menu" aria-label="Tab"></div>
+<div id="shieldp" hidden role="dialog" aria-label="Ad blocking on this site"></div>
 <div id="ask" hidden role="alertdialog" aria-labelledby="askt"><p id="askt"></p><div class="row2"><button type="button" id="askx" aria-label="Decide later" title="Decide later"></button><span></span><button type="button" id="askno">Block</button><button type="button" id="askyes">Allow</button></div></div>
 <div id="peek" aria-hidden="true"><img id="strip" alt=""></div>
 <div id="wake" aria-hidden="true"><img id="wakeimg" alt=""><span id="shine"></span></div>
 <nav id="side" aria-label="Tabs"><div id="list"><span id="ghost"></span><span id="ind"></span></div>
-  <div id="tools"><button id="tomarks" class="tool" title="Bookmarks (Ctrl+Shift+O)"></button><button id="tohist" class="tool" title="History (Ctrl+H)"></button><button id="toext" class="tool" title="Extensions"></button></div>
+  <div id="tools"><button id="tomarks" class="tool" title="Bookmarks (Ctrl+Shift+O)"></button><button id="tohist" class="tool" title="History (Ctrl+H)"></button><button id="toext" class="tool" title="Extensions"></button><button id="toset" class="tool" title="Settings (Ctrl+,)"></button></div>
   <section id="extp" hidden aria-label="Extensions"><div class="dlhead"><b>Extensions</b><button id="getext" type="button">Get more</button></div><div id="extl"></div></section>
   <section id="dlp" hidden aria-label="Downloads"><div class="dlhead"><b>Downloads</b><button id="dlclear" type="button">Clear finished</button></div><div id="dll"></div></section>
   <button id="dlb" title="Downloads" hidden><span class="ring"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15"/><circle id="arc" cx="18" cy="18" r="15" pathLength="100"/></svg></span><span id="dlsum"></span></button>
