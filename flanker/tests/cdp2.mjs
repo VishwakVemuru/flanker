@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import { spawn, execFileSync } from 'node:child_process'
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
 async function attach(t) {
-  const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const wait = new Map(), worlds = new Map(), errors = []
+  const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r, no) => { ws.onopen = r; ws.onerror = () => no(new Error('cannot attach to ' + t.url)); setTimeout(() => no(new Error('attach timed out: ' + t.url)), 10000) }); let id = 0; const wait = new Map(), worlds = new Map(), errors = []
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { wait.get(d.id)?.(d.result ?? { error: d.error }); wait.delete(d.id) } else if (d.method === 'Runtime.executionContextCreated') { const c = d.params.context; if (c.name === 'flanker') worlds.set(c.auxData.frameId, c.id) } else if (d.method === 'Runtime.exceptionThrown') errors.push((d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text).slice(0, 220)) }
   const send = (method, params = {}) => new Promise(r => { wait.set(++id, r); setTimeout(() => r({ error: 'timeout ' + method }), 25000); ws.send(JSON.stringify({ id, method, params })) })
   await send('Page.enable'); await send('Runtime.enable')
