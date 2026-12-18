@@ -1,0 +1,31 @@
+import fs from 'node:fs'; import { launch, sleep } from './cdp2.mjs'
+const R = {}, f = await launch([], 9460, true, 'profile-test3')
+const shot = async n => fs.writeFileSync(n, Buffer.from((await f.ui.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+for (let i = 0; i < 40; i++) { if (await f.ui.run('location.href+document.readyState') === 'https://flanker.example/app.htmlcomplete') break; await sleep(250) }
+await sleep(1500); R.errorsAtStart = [...f.ui.errors]
+R.asksName = await f.ui.run(`!$('askname').hidden`); await shot('logs/hm0.png')
+await f.ui.run(`const i=document.querySelector('#askname input'); i.value='Vish'; $('askname').requestSubmit()`); await sleep(400)
+R.greeting = await f.ui.run(`$('greet').textContent`); R.clock = await f.ui.run(`$('clock').textContent`)
+await f.ui.run(`const i=document.querySelector('.focusq input'); i.value='Ship the Flanker test build'; document.querySelector('.focusq').requestSubmit()`); await sleep(500)
+R.focus = await f.ui.run(`document.querySelector('.frow .ft')?.textContent`)
+// weather by city (this PC's Windows location may be off)
+await f.ui.run(`const s=JSON.parse(localStorage.getItem('flanker.home')); s.wx.mode='city'; s.wx.city='Hyderabad'; localStorage.setItem('flanker.home', JSON.stringify(s))`)
+for (let i = 0; i < 30; i++) { await sleep(1000); const p = await f.ui.run(`document.querySelector('#start .bg.on')?.style.backgroundImage || ''`); if (p) { R.photo = p.slice(0, 80); break } }
+R.credit = await f.ui.run(`$('credit').textContent`); R.quote = await f.ui.run(`$('quote').textContent.slice(0, 80)`)
+await shot('logs/hm1.png')
+await f.ui.run(`[...document.querySelectorAll('#start .br .hbtn')][2].click()`); await sleep(400)
+await f.ui.run(`const a=document.querySelector('.hp:not([hidden]) input.add'); a.value='Write the release notes'; a.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))`); await sleep(300)
+R.todo = await f.ui.run(`[...document.querySelectorAll('.hp:not([hidden]) .ti .tx')].map(n=>n.textContent)`); R.todoButton = await f.ui.run(`document.querySelectorAll('#start .br .hbtn .n')[2].textContent`)
+await shot('logs/hm2.png')
+await f.ui.run(`[...document.querySelectorAll('#start .br .hbtn')][0].click()`); await sleep(400); R.timer = await f.ui.run(`document.querySelector('.hp:not([hidden]) .big')?.textContent`)
+await f.ui.run(`document.querySelector('.hp:not([hidden]) .tctl .go').click()`); await sleep(2200); R.timerRunning = await f.ui.run(`document.querySelectorAll('#start .br .hbtn .n')[0].textContent`); await shot('logs/hm3.png')
+await f.ui.run(`document.querySelector('.hp:not([hidden]) .tctl .go').click()`)
+await f.ui.run(`[...document.querySelectorAll('#start .br .hbtn')][1].click()`); await sleep(400)
+await f.ui.run(`const p=document.querySelector('.hp:not([hidden])'); p.querySelector('input[type=text]').value='Store launch'; p.querySelector('form').requestSubmit()`); await sleep(400)
+R.countdown = await f.ui.run(`[...document.querySelectorAll('.hp:not([hidden]) .cd')].map(n=>n.textContent)`); R.pinned = await f.ui.run(`$('pins').textContent`)
+await f.ui.run(`$('hgear').click()`); await sleep(500); await f.ui.run(`[...document.querySelectorAll('.snav button')][1].click()`); await sleep(300); await shot('logs/hm4.png')
+R.settingsSwitches = await f.ui.run(`[...document.querySelectorAll('.spane .field > span')].map(n=>n.firstChild.textContent)`)
+await f.ui.run(`[...document.querySelectorAll('.snav button')][3].click()`); await sleep(300); await f.ui.run(`$('hgear').click()`)
+await f.ui.run(`document.querySelector('#hset').hidden=true`); await sleep(4000); R.weather = await f.ui.run(`$('wx').textContent`)
+await shot('logs/hm5.png'); R.errors = f.ui.errors
+console.log(JSON.stringify(R, null, 1)); await f.close(); process.exit(0)

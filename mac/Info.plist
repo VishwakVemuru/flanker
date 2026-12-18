@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Flanker</string>
+  <key>CFBundleDisplayName</key><string>Flanker</string>
+  <key>CFBundleExecutable</key><string>Flanker</string>
+  <key>CFBundleIdentifier</key><string>app.flanker.browser</string>
+  <key>CFBundleVersion</key><string>5</string>
+  <key>CFBundleShortVersionString</key><string>0.5</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>Flanker</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>Flanker uses your location only to show the weather on the new tab page.</string>
+  <key>NSCameraUsageDescription</key><string>Websites you allow can use your camera, for example for video calls.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Websites you allow can use your microphone, for example for video calls.</string>
+  <key>CFBundleURLTypes</key>
+  <array><dict><key>CFBundleURLName</key><string>Web address</string><key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array></dict></array>
+</dict>
+</plist>

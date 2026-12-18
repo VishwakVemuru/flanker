@@ -1,0 +1,3 @@
+import { launch, sleep } from './cdp2.mjs'
+const f = await launch(['--url', 'https://www.youtube.com/watch?v=JGwWNGJdvx8']); await sleep(9000); const y = await f.page('youtube.com/watch'); await y.run(`document.querySelector('video')?.pause()`); await sleep(500); f.screen('logs/k0.png'); await f.ui.mouse('mouseMoved', 30, 300); await sleep(1500); f.screen('logs/k1.png'); await f.ui.mouse('mouseMoved', 700, 20); await sleep(900)
+await f.ui.run(`send('go','https://github.com')`); await sleep(5000); await f.ui.run(`send('new')`); await sleep(900); await f.ui.mouse('mouseMoved', 30, 120); await sleep(900); f.screen('logs/k2.png'); console.log(f.ui.errors); await f.close(); process.exit(0)

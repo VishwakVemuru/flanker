@@ -1,0 +1,24 @@
+name: Mac build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Flanker.app and Flanker.dmg
+        run: bash mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flanker-mac
+          path: mac/build/Flanker.dmg
+      - name: Publish the test download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete mac-test --yes --cleanup-tag || true
+          gh release create mac-test mac/build/Flanker.dmg --prerelease --title "Flanker for Mac (test build)" --notes "Test build. Open the DMG, drag Flanker to Applications, then the first time: right-click Flanker and choose Open (or System Settings > Privacy & Security > Open Anyway)."

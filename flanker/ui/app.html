@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://flanker-home.example; media-src 'self'">
+<title>Flanker</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="home.css">
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+  <feGaussianBlur in="SourceGraphic" stdDeviation="7" edgeMode="duplicate" result="b"/><feImage id="map" x="0" y="0" preserveAspectRatio="none" result="m"/>
+  <feDisplacementMap in="b" in2="m" id="bend" scale="60" xChannelSelector="R" yChannelSelector="G"/><feColorMatrix type="saturate" values="1.5"/></filter></svg>
+<header id="bar">
+  <div class="group"><button id="pin"></button><button id="back" aria-label="Back" title="Back"></button><button id="fwd" aria-label="Forward" title="Forward"></button><button id="reload" aria-label="Reload" title="Reload"></button></div>
+  <form id="form"><button type="button" id="shield"></button><input id="url" aria-label="Address and search" spellcheck="false" autocomplete="off" placeholder="Search Google or enter a site"><button type="button" id="addext" hidden>Add to Flanker</button><button type="button" id="star" hidden></button><span id="line"></span></form>
+  <div class="group end"><div id="exts"></div><button class="cap" id="min" aria-label="Minimise" title="Minimise"></button><button class="cap" id="max" aria-label="Maximise" title="Maximise"></button><button class="cap" id="quit" aria-label="Close window" title="Close"></button></div>
+</header>
+<main id="start">
+  <form id="search"><input aria-label="Search Google or enter a site" placeholder="Search Google or enter a site" spellcheck="false" autocomplete="off"></form>
+  <section id="sites" aria-label="Sites you visit most"></section>
+</main>
+<main id="hist" class="inner" hidden aria-label="History"><div class="col"><div class="top"><h2>History</h2><button type="button" id="clear">Clear history</button></div><div id="clearwhat" hidden><span>Clear visits from</span><button type="button" data-span="3600">the last hour</button><button type="button" data-span="86400">today</button><button type="button" data-span="604800">the last 7 days</button><button type="button" data-span="0">all time</button></div><input id="hq" class="find" type="search" placeholder="Search history" spellcheck="false" autocomplete="off" aria-label="Search history"><div id="hl"></div><button type="button" id="hmore" hidden>Show older</button></div></main>
+<main id="marks" class="inner" hidden aria-label="Bookmarks"><div class="col"><div class="top"><h2>Bookmarks</h2></div><input id="mq" class="find" type="search" placeholder="Search bookmarks" spellcheck="false" autocomplete="off" aria-label="Search bookmarks"><div id="ml"></div></div></main>
+<div id="sug" hidden role="listbox" aria-label="Suggestions"></div>
+<div id="note" hidden role="status"></div>
+<div id="ask" hidden role="alertdialog" aria-labelledby="askt"><p id="askt"></p><div class="row2"><button type="button" id="askx" aria-label="Decide later" title="Decide later"></button><span></span><button type="button" id="askno">Block</button><button type="button" id="askyes">Allow</button></div></div>
+<div id="peek" aria-hidden="true"><img id="strip" alt=""></div>
+<div id="wake" aria-hidden="true"><img id="wakeimg" alt=""><span id="shine"></span></div>
+<nav id="side" aria-label="Tabs"><div id="list"><span id="ghost"></span><span id="ind"></span></div>
+  <div id="tools"><button id="tomarks" class="tool" title="Bookmarks (Ctrl+Shift+O)"></button><button id="tohist" class="tool" title="History (Ctrl+H)"></button><button id="toext" class="tool" title="Extensions"></button></div>
+  <section id="extp" hidden aria-label="Extensions"><div class="dlhead"><b>Extensions</b><button id="getext" type="button">Get more</button></div><div id="extl"></div></section>
+  <section id="dlp" hidden aria-label="Downloads"><div class="dlhead"><b>Downloads</b><button id="dlclear" type="button">Clear finished</button></div><div id="dll"></div></section>
+  <button id="dlb" title="Downloads" hidden><span class="ring"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15"/><circle id="arc" cx="18" cy="18" r="15" pathLength="100"/></svg></span><span id="dlsum"></span></button>
+  <section id="memo" hidden aria-label="Memory"><label class="toggle"><span>Sleep unused tabs<small>After 5 minutes they pause, after 20 they leave memory. Never while playing sound, on a call or holding unsent text.</small></span><input type="checkbox" id="napon" role="switch"></label><label for="limit">Memory limit <b id="limitv"></b></label><input type="range" id="limit" min="400" max="4000" step="100"><small>Over the limit, the tabs you have not used for longest sleep first.</small></section>
+  <button id="mem" title="Memory"><span id="gauge"><span id="fill"></span></span><span id="used"></span></button>
+</nav>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+<script src="quotes.js"></script>
+<script src="home.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Flanker</title>
+<style>
+  :root { --bg: #ECEEF2; --ink: #1D1D1F; --dim: #5B5D66; --field: #DDE0E7; --hover: rgba(30,40,70,.08); --accent: #0A66E0; --good: #1C7C3A }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0C0C0D; --ink: #F5F5F7; --dim: #A1A1A6; --field: #1F1F21; --hover: rgba(255,255,255,.1); --accent: #6FB0FF; --good: #30D158 } }
+  * { box-sizing: border-box } html, body { margin: 0; height: 100%; overflow: hidden }
+  body { display: flex; align-items: center; gap: 12px; padding-left: 10px; background: var(--bg); color: var(--ink); font: 500 14px Inter, "Segoe UI", system-ui, sans-serif; app-region: drag; user-select: none }
+  .side { flex: 1 1 0; display: flex; align-items: center; gap: 2px } .end { justify-content: flex-end; align-self: stretch }
+  button { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; app-region: no-drag; transition: background .18s, color .18s, opacity .18s }
+  button:hover { background: var(--hover) } button:disabled { opacity: .35; pointer-events: none } button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+  button.cap { width: 46px; height: 100%; border-radius: 0 } #close:hover { background: #C42B1C; color: #fff }
+  form { position: relative; flex: 0 1 600px; min-width: 120px; height: 38px; margin: 0; padding: 0 14px; display: flex; align-items: center; gap: 10px; border-radius: 19px; background: var(--field); overflow: hidden; app-region: no-drag; transition: box-shadow .2s }
+  form:focus-within { box-shadow: 0 0 0 2px var(--accent) }
+  input { all: unset; flex: 1; min-width: 0; text-align: center; user-select: text; cursor: text } form:focus-within input { text-align: left }
+  #blocked { display: flex; align-items: center; gap: 5px; min-width: 44px; color: var(--good); font-size: 12px; font-variant-numeric: tabular-nums } #blocked + input { margin-right: 34px }
+  #line { position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; opacity: 0 }
+  .loading #line { opacity: 1; transform: scaleX(.8); transition: transform 2.4s cubic-bezier(.1,.7,.2,1) } .done #line { transform: scaleX(1); opacity: 0; transition: transform .2s, opacity .35s .15s }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+<body>
+<div class="side"><button id="back" aria-label="Back" title="Back"></button><button id="fwd" aria-label="Forward" title="Forward"></button><button id="reload" aria-label="Reload" title="Reload"></button></div>
+<form id="form"><span id="blocked" title="Ads and trackers blocked on this page"></span><input id="url" aria-label="Address and search" spellcheck="false" autocomplete="off" placeholder="Search Google or enter a site"><span id="line"></span></form>
+<div class="side end"><button class="cap" id="min" aria-label="Minimise" title="Minimise"></button><button class="cap" id="max" aria-label="Maximise" title="Maximise"></button><button class="cap" id="close" aria-label="Close" title="Close"></button></div>
+<script>
+  const I = __ICONS__, $ = id => document.getElementById(id), send = (c, v = '') => chrome.webview.postMessage(c + '|' + v);
+  const svg = (d, s) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 256 256"><path d="${d}" fill="currentColor"/></svg>`;
+  for (const [id, d, s] of [['back', I.back, 20], ['fwd', I.fwd, 20], ['reload', I.reload, 20], ['min', I.min, 16], ['max', I.max, 14], ['close', I.x, 16]]) $(id).innerHTML = svg(d, s);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches, spring = 'cubic-bezier(.3,1.45,.5,1)';
+  const move = (id, frames) => still || $(id).firstChild.animate(frames, { duration: 420, easing: spring });
+  $('back').onclick = () => { move('back', [{ transform: 'none' }, { transform: 'translateX(-6px)', offset: .35 }, { transform: 'none' }]); send('back'); };
+  $('fwd').onclick = () => { move('fwd', [{ transform: 'none' }, { transform: 'translateX(6px)', offset: .35 }, { transform: 'none' }]); send('fwd'); };
+  $('reload').onclick = () => { move('reload', [{ transform: 'none' }, { transform: 'rotate(360deg)' }]); send('reload'); };
+  for (const id of ['min', 'max', 'close']) $(id).onclick = () => send(id);
+  let full = ''; const nice = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.hostname.replace(/^www\./, '') : u; } catch { return u; } };
+  const url = $('url'); url.onfocus = () => { url.value = full; url.select(); }; url.onblur = () => { url.value = nice(full); };
+  $('form').onsubmit = e => { e.preventDefault(); if (url.value.trim()) send('go', url.value.trim()); url.blur(); };
+  url.onkeydown = e => { if (e.key === 'Escape') url.blur(); };
+  chrome.webview.addEventListener('message', ({ data: s }) => {
+    if ('url' in s) { full = s.url; if (document.activeElement !== url) url.value = nice(full); document.title = s.title || 'Flanker'; $('back').disabled = !s.back; $('fwd').disabled = !s.fwd; }
+    if ('loading' in s) { const c = $('form').classList; c.toggle('loading', s.loading); c.toggle('done', !s.loading); }
+    if ('blocked' in s) $('blocked').innerHTML = svg(I.shield, 18) + (s.blocked || '');
+  });
+  send('ready');
+</script>
+</body>
+</html>

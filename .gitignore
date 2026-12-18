@@ -1,0 +1,27 @@
+# Only what is listed here is published: code, interface, filter lists, tests.
+# Profiles (cookies, history), logs, screenshots, builds and signing keys stay on this PC.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/NOTICE.md
+!/.github/
+!/flanker/
+!/spike/
+!/mac/
+/flanker/*
+!/flanker/src/
+!/flanker/ui/
+!/flanker/tests/
+!/flanker/Cargo.toml
+!/flanker/Cargo.lock
+!/flanker/build.rs
+!/flanker/flanker.ico
+/spike/*
+!/spike/src/
+!/spike/tools/
+!/spike/lists/
+!/spike/Cargo.toml
+!/spike/Cargo.lock
+/mac/build/
