@@ -57,6 +57,7 @@ final class Flanker: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
 
     // MARK: start
     var lastDown: NSEvent?
+    var appURL = URL(fileURLWithPath: "/")
     func applicationDidFinishLaunching(_ n: Notification) {
         menus()
         // the bar is drawn by our page, so a press on its empty parts is handed back to macOS to move the window
@@ -87,14 +88,15 @@ final class Flanker: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         // room for the Mac window buttons, which replace the Windows ones
         uc.addUserScript(WKUserScript(source: "const s = document.createElement('style'); s.textContent = '.mac #bar { padding-left: 84px } .mac #bar .cap { display: none } .mac #bar .end { flex: 0 0 auto }'; document.head.append(s);", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.userContentController = uc
-        cfg.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
         ui = WKWebView(frame: stage.bounds, configuration: cfg)
         ui.autoresizingMask = [.width, .height]
         ui.uiDelegate = self
+        ui.navigationDelegate = self // only to keep it on its own page: see decidePolicyFor
         ui.setValue(false, forKey: "drawsBackground")
         stage.addSubview(ui)
         let dir = Bundle.main.resourceURL!.appendingPathComponent("ui")
-        ui.loadFileURL(dir.appendingPathComponent("app.html"), allowingReadAccessTo: dir)
+        appURL = dir.appendingPathComponent("app.html")
+        ui.loadFileURL(appURL, allowingReadAccessTo: dir)
 
         loadBlocking {
             let args = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
@@ -150,7 +152,8 @@ final class Flanker: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
     func tab(_ id: Int) -> Tab? { tabs.first { $0.id == id } }
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        guard let msg = m.body as? String else { return }
+        // commands only from our own page, never from anything else that might end up in that view
+        guard m.webView === ui, m.frameInfo.isMainFrame, m.frameInfo.request.url?.standardizedFileURL == appURL.standardizedFileURL, let msg = m.body as? String else { return }
         let parts = msg.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
         let cmd = String(parts[0]), value = parts.count > 1 ? String(parts[1]) : ""
         let num = Int(value) ?? 0
@@ -308,6 +311,14 @@ final class Flanker: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScript
         d(r.canShowMIMEType ? .allow : .download)
     }
     func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler d: @escaping (WKNavigationActionPolicy) -> Void) {
+        // our own layer never leaves its page; a dropped page, PDF or picture opens in a tab instead
+        if w === ui {
+            guard let u = a.request.url else { d(.cancel); return }
+            if u.standardizedFileURL == appURL.standardizedFileURL { d(.allow); return }
+            d(.cancel)
+            if u.isFileURL, ["pdf", "html", "htm", "svg", "png", "jpg", "jpeg", "gif", "webp", "txt", "json", "xml"].contains(u.pathExtension.lowercased()) { open(u.absoluteString) }
+            return
+        }
         if a.shouldPerformDownload { d(.download); return }
         // blocking follows the site: switch the tab's rules before it lands somewhere new
         if a.targetFrame?.isMainFrame ?? false, let u = a.request.url?.absoluteString, let t = tabs.first(where: { $0.view === w }) {
