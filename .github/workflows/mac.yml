@@ -18,7 +18,7 @@ jobs:
           sleep 25
           pgrep -x Flanker >/dev/null && echo "Flanker is running" || { echo "Flanker is not running"; log show --last 2m --predicate 'process == "Flanker"' --style compact | tail -40; }
           screencapture -x mac/build/shot-home.png || true
-          open -a mac/build/Flanker.app https://en.wikipedia.org/wiki/Su-27
+          open -a "$PWD/mac/build/Flanker.app" https://en.wikipedia.org/wiki/Su-27 || true
           sleep 12
           screencapture -x mac/build/shot-page.png || true
           pgrep -x Flanker >/dev/null && echo "still running" || echo "stopped"
