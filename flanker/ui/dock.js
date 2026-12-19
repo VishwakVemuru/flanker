@@ -73,7 +73,7 @@
     tool('Find on page', CFG.icons.find, () => finding(!dock.classList.contains('finding')), 'lead'),
     el('div', { class: 'field' }, [input, tool('Close find', CFG.icons.x, () => finding(false), 'mini')]),
     tool('Screenshot', CFG.icons.shot, () => { host.hidden = true; requestAnimationFrame(() => requestAnimationFrame(() => { send('shot'); setTimeout(() => { host.hidden = false; show(); }, 500); })); }),
-    tool('Only the page', CFG.icons.full, () => send('full')), glassButton]);
+    tool('Reader', CFG.icons.reader, () => send('reader')), tool('Only the page', CFG.icons.full, () => send('full')), glassButton]);
   // keep what is typed here away from the page's own keyboard shortcuts
   for (const t of ['keydown', 'keyup', 'keypress', 'input', 'beforeinput', 'paste', 'copy', 'pointerdown', 'mousedown', 'click']) host.addEventListener(t, e => e.stopPropagation());
   input.addEventListener('keydown', guard(e => { if (e.key === 'Enter') { search(e.shiftKey); input.focus({ preventScroll: true }); } if (e.key === 'Escape') finding(false); }));

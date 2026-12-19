@@ -132,8 +132,9 @@ impl App {
         // a page stuck loading for over a minute stops holding up the tabs waiting their turn
         for t in self.tabs.borrow().iter() { if t.loading.get() && t.id != self.active.get() && t.last.get().elapsed().as_secs() > 60 { t.loading.set(false); } }
         self.pump();
+        self.archive_old();
         let tabs: Vec<Rc<Tab>> = self.tabs.borrow().clone();
-        for t in tabs.iter().filter(|t| t.id != self.active.get() && t.view.borrow().is_some()) {
+        for t in tabs.iter().filter(|t| !self.on_screen(t.id) && t.view.borrow().is_some()) {
             let idle = t.last.get().elapsed().as_secs();
             if !rules.on || self.guard(t).is_some() { continue; }
             if idle >= sleep_after && !self.fragile(t) { self.discard(t); }
@@ -142,7 +143,7 @@ impl App {
         // Over the limit: the tabs you have not used for longest sleep first, until 10% under it.
         let (mut used, _) = memory(self.browser_pid());
         if rules.on && used > rules.limit_mb as f64 {
-            let mut list: Vec<Rc<Tab>> = tabs.into_iter().filter(|t| t.id != self.active.get() && t.view.borrow().is_some() && self.guard(t).is_none() && !self.fragile(t)).collect();
+            let mut list: Vec<Rc<Tab>> = tabs.into_iter().filter(|t| !self.on_screen(t.id) && t.view.borrow().is_some() && self.guard(t).is_none() && !self.fragile(t)).collect();
             list.sort_by_key(|t| t.last.get());
             for t in list { if used < rules.limit_mb as f64 * 0.9 { break; } self.discard(&t); std::thread::sleep(std::time::Duration::from_millis(400)); used = memory(self.browser_pid()).0; }
         }
@@ -190,6 +191,7 @@ impl App {
 
     /// You opened `t`. Frozen pages start again by themselves once visible; pages that are gone load again.
     pub fn arrive(&self, t: &Rc<Tab>) {
+        t.used.set(crate::archive::now());
         t.last.set(std::time::Instant::now());
         match t.state.get() {
             State::Frozen => { t.state.set(State::Awake); self.lighten(t, false); }
@@ -221,9 +223,9 @@ impl App {
         self.later(1000, move || { a.saving.set(false); a.save(); });
     }
     pub fn save(&self) {
-        let tabs: Vec<serde_json::Value> = self.tabs.borrow().iter().filter(|t| !t.url.borrow().is_empty()).map(|t| { let past = keep_past(t); serde_json::json!({ "url": *t.url.borrow(), "title": *t.title.borrow(), "icon": *t.icon.borrow(), "scroll": t.scroll.get(), "active": t.id == self.active.get(), "past": past }) }).collect();
+        let tabs: Vec<serde_json::Value> = self.tabs.borrow().iter().filter(|t| !t.url.borrow().is_empty()).map(|t| { let past = keep_past(t); serde_json::json!({ "url": *t.url.borrow(), "title": *t.title.borrow(), "icon": *t.icon.borrow(), "scroll": t.scroll.get(), "used": t.used.get(), "space": *t.space.borrow(), "active": t.id == self.active.get(), "past": past }) }).collect();
         let (file, tmp) = (self.profile.join("session.json"), self.profile.join("session.json.tmp"));
-        if std::fs::write(&tmp, serde_json::json!({ "v": 1, "tabs": tabs }).to_string()).is_ok() { let _ = std::fs::rename(&tmp, &file); }
+        if std::fs::write(&tmp, serde_json::json!({ "v": 1, "tabs": tabs, "space": *self.space.borrow() }).to_string()).is_ok() { let _ = std::fs::rename(&tmp, &file); }
     }
     /// Open the tabs from last time. Only the one you were looking at loads; the rest wait until you open them.
     pub fn restore(self: &Rc<App>) -> bool {
@@ -240,10 +242,15 @@ impl App {
             *t.title.borrow_mut() = x["title"].as_str().unwrap_or("").into();
             *t.icon.borrow_mut() = x["icon"].as_str().unwrap_or("").into();
             t.scroll.set(x["scroll"].as_f64().unwrap_or(0.0));
+            t.used.set(x["used"].as_u64().unwrap_or_else(crate::archive::now));
+            *t.space.borrow_mut() = x["space"].as_str().unwrap_or("").to_string();
             *t.past.borrow_mut() = x["past"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
             t.state.set(State::Gone);
             if x["active"] == true || active.is_none() { active = Some(t.id); }
         }
+        // back in the Space you were in (a Space deleted since then falls back to the main one)
+        let sp = v["space"].as_str().unwrap_or("").to_string();
+        if self.spaces.borrow().iter().any(|s| s["id"] == sp.as_str()) { *self.space.borrow_mut() = sp; }
         if let Some(id) = active { self.show(id); }
         self.save();
         true

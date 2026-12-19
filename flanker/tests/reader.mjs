@@ -1,0 +1,13 @@
+import fs from 'node:fs'; import { launch, sleep } from './cdp2.mjs'
+const R = {}, f = await launch(['--url', 'https://en.wikipedia.org/wiki/Sukhoi_Su-27'], 9483, true, 'profile-test4'); await sleep(6000)
+const y = await f.page('wikipedia.org')
+await y.dock(`flankerNative('reader|')`); await sleep(1500)
+R.readerOpen = await y.run(`!!document.querySelector('flanker-reader')`)
+const s = await y.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync('logs/rd1.png', Buffer.from(s.data, 'base64'))
+await y.dock(`flankerNative('reader|')`); await sleep(800); R.readerClosedOnSecondPress = !(await y.run(`!!document.querySelector('flanker-reader')`))
+await f.ui.run(`chrome.webview.postMessage('go|example.com')`); await sleep(3000); const e = await f.page('example.com'); await e.dock(`flankerNative('reader|')`); await sleep(1200); R.noArticle = await e.run(`!!document.querySelector('flanker-toast')`)
+await f.ui.run(`chrome.webview.postMessage('page|flanker://notes')`); await sleep(800)
+await f.ui.run(`$('ntext').value='Groceries\\nmilk, eggs'; $('ntext').dispatchEvent(new Event('input'))`); await sleep(600)
+R.notes = await f.ui.run(`[...document.querySelectorAll('.nitem b')].map(n=>n.textContent)`); R.saved = await f.ui.run(`JSON.parse(localStorage.getItem('flanker.notes')).length`)
+fs.writeFileSync('logs/nt1.png', Buffer.from((await f.ui.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+R.errors = f.ui.errors; console.log(JSON.stringify(R, null, 1)); await f.close(); process.exit(0)

@@ -97,6 +97,22 @@ svg { display: block }
 #tabmenu { position: absolute; z-index: 7; width: 220px; padding: 6px; border-radius: 14px; background: var(--lift); box-shadow: 0 0 0 1px var(--hover), 0 14px 36px var(--shade); display: flex; flex-direction: column; transform-origin: 0 0 } #tabmenu[hidden] { display: none }
 #tabmenu button { height: 32px; padding: 0 10px; border-radius: 9px; display: flex; align-items: center; justify-content: flex-start; gap: 10px; font-size: 13.5px } #tabmenu button:hover, #tabmenu button:focus-visible { background: var(--hover); outline: 0 } #tabmenu button svg { color: var(--dim) } #tabmenu hr { width: 100%; height: 1px; margin: 4px 0; border: 0; background: var(--hover) } #tabmenu button:disabled { opacity: .4 }
 .row .mute { color: var(--dim) }
+/* Notes */
+.ncol { max-width: 1100px; height: 100%; margin: 0 auto; display: grid; grid-template-columns: 300px 1fr; gap: 22px } .ncol aside { display: flex; flex-direction: column; gap: 12px; min-height: 0 }
+#nnew { padding: 7px 12px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: 13px } #nl { overflow: auto; display: flex; flex-direction: column; gap: 2px; min-height: 0 }
+.nitem { padding: 10px 12px; border-radius: 12px; cursor: pointer } .nitem:hover { background: var(--hover) } .nitem[aria-current=true] { background: var(--field) } .nitem b { display: block; font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis } .nitem small { color: var(--dim); font-size: 12px }
+#ned { display: flex; flex-direction: column; min-height: 0; border-radius: 18px; background: var(--field); padding: 22px 26px } #ntext { flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--ink); font: 400 16px/1.65 Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: text }
+#nfoot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; color: var(--dim); font-size: 12px } #nfoot button { color: var(--bad); padding: 4px 8px; border-radius: 8px; font-size: 12px } #nfoot button:hover { background: var(--hover) }
+#notes { padding-bottom: 24px }
+/* split view */
+#bar #splitx { width: auto; padding: 0 10px; gap: 6px; display: flex; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent) } #bar #splitx[hidden] { display: none }
+.row.paired::before { content: ''; position: absolute; left: 3px; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--accent); opacity: .8 }
+/* Archive */
+#aclear { padding: 7px 12px; border-radius: 10px; color: var(--dim) } #aclear:hover { background: var(--hover); color: var(--ink) } .lead { margin: -4px 0 4px; color: var(--dim); font-size: 13.5px }
+/* Spaces */
+#spaces { display: flex; align-items: center; gap: 6px; padding: 2px 4px 8px; flex-shrink: 0; overflow: hidden } .sp { height: 26px; min-width: 26px; border-radius: 13px; padding: 0 8px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--dim); white-space: nowrap }
+.sp i { width: 10px; height: 10px; border-radius: 5px; background: var(--c); flex-shrink: 0 } .sp[aria-selected=true] { background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--ink) } .sp:hover { background: var(--hover) } .sp span { display: none } .open .sp span, .pinned .sp span { display: inline }
+#spaces .sp:not([aria-selected=true]), #spaces .spadd { display: none } .open #spaces .sp, .pinned #spaces .sp, .open #spaces .spadd, .pinned #spaces .spadd { display: flex } .spadd { width: 26px; height: 26px; border-radius: 13px; color: var(--dim) } .spadd:hover { background: var(--hover) }
 @media (prefers-reduced-motion: reduce) { *, .move #side { transition: none !important; animation: none !important } }
 
 .opt > span:last-child { display: flex; align-items: center; gap: 8px; flex-shrink: 0 } .btn2.main.bad { background: var(--bad); color: #fff }

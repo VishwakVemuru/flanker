@@ -7,7 +7,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const svg = (d, s) => { const n = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(n.namespaceURI, 'path'); for (const [k, v] of [['width', s], ['height', s], ['viewBox', '0 0 256 256'], ['aria-hidden', 'true']]) n.setAttribute(k, v); p.setAttribute('d', d); p.setAttribute('fill', 'currentColor'); n.append(p); return n; };
 const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
 const play = (n, frames, o) => n && !still ? n.animate(frames, { duration: 420, easing: 'cubic-bezier(.3,1.45,.5,1)', ...o }) : null;
-const nice = u => { if (u === 'flanker://settings') return 'Settings'; if (u === 'flanker://history') return 'History'; if (u === 'flanker://bookmarks') return 'Bookmarks'; try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.hostname.replace(/^www\./, '') : u; } catch { return u; } };
+const nice = u => { if (u === 'flanker://settings') return 'Settings'; if (u === 'flanker://notes') return 'Notes'; if (u === 'flanker://archive') return 'Archive'; if (u === 'flanker://history') return 'History'; if (u === 'flanker://bookmarks') return 'Bookmarks'; try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.hostname.replace(/^www\./, '') : u; } catch { return u; } };
 
 let S = { tabs: [], active: 0 }, icons = {}, rows = new Map(), closing = new Set();
 for (const [id, d, s] of [['pin', I.side, 20], ['back', I.back, 20], ['fwd', I.fwd, 20], ['reload', I.reload, 20], ['min', I.min, 16], ['max', I.max, 14], ['quit', I.x, 16]]) $(id).append(svg(d, s));
@@ -17,6 +17,7 @@ const nudge = (id, d) => play($(id).firstChild, [{ transform: 'none' }, { transf
 $('back').onclick = () => { nudge('back', -6); send('back'); };
 $('fwd').onclick = () => { nudge('fwd', 6); send('fwd'); };
 $('reload').onclick = () => { play($('reload').firstChild, [{ transform: 'none' }, { transform: 'rotate(360deg)' }], { duration: 620 }); send('reload'); };
+$('splitx').onclick = () => send('unsplit');
 $('shield').onclick = () => { const p = $('shieldp'); if (p.hidden) openShield(); else closeShield(); };
 for (const id of ['min', 'max', 'quit']) $(id).onclick = () => send(id);
 const url = $('url'), here = () => S.tabs.find(t => t.id === S.active);
@@ -45,7 +46,7 @@ function shut(id) { // fold away, then really close
   const a = play(n, [{ height: '38px', opacity: 1, transform: 'none', marginBottom: '0px' }, { height: '38px', opacity: 0, transform: 'translateX(-26px)', marginBottom: '0px', offset: .45 }, { height: '0px', opacity: 0, transform: 'translateX(-26px)', marginBottom: '-2px' }], { duration: 260, easing: 'ease-in-out', fill: 'forwards' });
   a ? a.onfinish = () => send('close', id) : send('close', id);
 }
-function paintIcon(id) { const n = rows.get(id); if (!n) return; const u = S.tabs.find(t => t.id === id)?.url; if (u === 'flanker://history' || u === 'flanker://bookmarks' || u === 'flanker://settings') { const k = u.endsWith('history') ? 'clock' : u.endsWith('settings') ? 'gear_six' : 'star'; if (n.icon !== k) { n.icon = k; n.parts.icon.replaceChildren(svg(I[k], 18)); } return; } const d = icons[id] || ''; if (n.icon === d) return; n.icon = d; if (d) { const i = new Image(); i.alt = ''; i.src = d; n.parts.icon.replaceChildren(i); } else n.parts.icon.replaceChildren(svg(I.globe, 18)); }
+function paintIcon(id) { const n = rows.get(id); if (!n) return; const u = S.tabs.find(t => t.id === id)?.url; if (/^flanker:\/\/(history|bookmarks|settings|notes|archive)$/.test(u)) { const k = u.endsWith('history') ? 'clock' : u.endsWith('settings') ? 'gear_six' : u.endsWith('notes') ? 'note' : u.endsWith('archive') ? 'archive' : 'star'; if (n.icon !== k) { n.icon = k; n.parts.icon.replaceChildren(svg(I[k], 18)); } return; } const d = icons[id] || ''; if (n.icon === d) return; n.icon = d; if (d) { const i = new Image(); i.alt = ''; i.src = d; n.parts.icon.replaceChildren(i); } else n.parts.icon.replaceChildren(svg(I.globe, 18)); }
 let top0 = null;
 function highlight() { // stretches towards the new tab, then its tail catches up
   const on = rows.get(S.active); if (!on) { ind.style.opacity = 0; top0 = null; return; }
@@ -56,10 +57,12 @@ list.onpointerover = e => { const r = e.target.closest('.row'); if (!r) { ghost.
 list.onpointerleave = () => { ghost.style.opacity = 0; };
 
 function render(s) {
-  const before = here(); S = s; const t = here(), ids = new Set(s.tabs.map(t => t.id));
+  const before = here(); S = s; const t = here();
+  // only the tabs of the Space you are in
+  const vis = s.tabs.filter(x => (x.space || '') === (s.space || '')), ids = new Set(vis.map(t => t.id)); drawSpaces(s);
   for (const [id, n] of rows) if (!ids.has(id)) { n.remove(); rows.delete(id); closing.delete(id); delete icons[id]; }
   let prev = ind;
-  for (const x of s.tabs) {
+  for (const x of vis) {
     let n = rows.get(x.id), made = !n; if (made) { n = row(x); rows.set(x.id, n); }
     if (prev.nextSibling !== n) prev.after(n); prev = n;
     const name = x.title || (x.url ? nice(x.url) : 'New tab'); if (n.parts.name.textContent !== name) n.parts.name.textContent = name;
@@ -67,8 +70,10 @@ function render(s) {
     n.title = name + (asleep ? ' (asleep: opens when you click it)' : x.why ? ` (kept awake: ${x.why.toLowerCase()})` : '') + (x.muted ? ' (muted)' : ''); n.setAttribute('aria-current', x.id === s.active); n.classList.toggle('busy', x.loading); n.parts.sound.hidden = !(x.audio || x.muted); n.parts.sound.style.opacity = x.muted ? .4 : ''; paintIcon(x.id);
     if (made && rows.size > 1) play(n, [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
   }
+  for (const [id, n] of rows) n.classList.toggle('paired', !!s.split?.includes(id));
+  $('splitx').hidden = !s.split; if (s.split && !$('splitx').firstChild) $('splitx').append(svg(I.split, 16), el('span', '', 'Split'), svg(I.x, 12));
   highlight();
-  $('start').hidden = !!t?.url; inner(t); prefsShown(t);
+  $('start').hidden = !!t?.url; inner(t); prefsShown(t); notesShown(t); archShown(t);
   const web = /^(https?|file):/.test(t?.url ?? ''); star.hidden = !/^https?:|^file:/.test(t?.url ?? ''); star.setAttribute('aria-pressed', !!s.starred); star.replaceChildren(svg(s.starred ? I.starred : I.star, 18)); star.title = s.starred ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'; star.setAttribute('aria-label', star.title); $('reload').disabled = !web; const have = s.store && exts.some(x => x.id === s.store); $('addext').hidden = !s.store; $('addext').textContent = have ? 'Added' : 'Add to Flanker'; $('addext').disabled = !!have; $('back').disabled = !s.back; $('fwd').disabled = !s.fwd; $('reload').disabled = !t?.url;
   if (document.activeElement !== url || before?.id !== t?.id) { url.value = nice(t?.url ?? ''); }
   const c = $('form').classList; c.toggle('done', c.contains('loading') && !t?.loading); c.toggle('loading', !!t?.loading);
@@ -312,6 +317,7 @@ function drawPrefs() {
       opt('Filter lists', L.updating ? 'Downloading new lists…' : L.error ? L.error : `Updated ${since(L.updated)}. They update by themselves every few days.`, btn(L.updating ? 'Updating…' : 'Update now', () => send('settings', 'update'))),
       el('div', 'opt', el('span', '', 'Sites where blocking is off', el('small', '', 'You turned it off with the shield next to the address.'))), offList),
     el('div', 'sec', 'Memory'), el('div', 'card', opt('Sleep unused tabs', 'After 5 minutes they pause, after 20 they leave memory. Never while playing sound, on a call or holding unsent text.', swc(rules.on, x => { rules.on = x; send('sleep', JSON.stringify(rules)); })),
+      opt('Archive unused tabs', 'Tabs you have not opened for this long move to the Archive, one click from coming back.', (() => { const s = el('select'); for (const [d, t] of [[0, 'Never'], [1, 'After a day'], [3, 'After 3 days'], [7, 'After a week'], [14, 'After 2 weeks']]) { const o = el('option', '', t); o.value = d; o.selected = d === (v.archiveDays ?? 3); s.append(o); } s.onchange = () => put({ archiveDays: +s.value }); return s; })()),
       opt('Memory limit', 'Over the limit, the tabs you have not used for longest sleep first.', (() => { const s = el('select'); for (const m of [600, 800, 1000, 1500, 2000, 3000, 4000]) { const o = el('option', '', (m / 1000).toFixed(1) + ' GB'); o.value = m; o.selected = m === rules.limit; s.append(o); } s.onchange = () => { rules.limit = +s.value; send('sleep', JSON.stringify(rules)); }; return s; })())),
     el('div', 'sec', 'Clear browsing data'), el('div', 'card', checks, opt('From', '', span, ' ', clear), ...(cleared ? [el('div', 'muted2 done-note', 'Cleared.')] : [])),
     el('div', 'sec', 'Site permissions'), el('div', 'card', el('div', 'opt', el('span', '', 'Your answers to sites', el('small', '', 'Reset one to be asked again next time.'))), permList),
@@ -341,6 +347,7 @@ function tabMenu(id, x, y) {
   const m = $('tabmenu'), t = S.tabs.find(t => t.id === id); if (!t) return;
   const idx = S.tabs.indexOf(t), item = (icon, label, act, ok = true) => { const b = el('button', '', svg(I[icon] || I.globe, 16), label); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.disabled = !ok; b.onclick = () => { closeTabMenu(); if (act === 'close') shut(id); else send('tab', act + ':' + id); }; return b; };
   m.replaceChildren(item('plus', 'New tab below', 'new'), item('reload', 'Reload', 'reload', !!t.url), item('plus', 'Duplicate', 'dup', !!t.url && !t.url.startsWith('flanker:')),
+    item('split', S.split?.includes(id) ? 'In split view' : 'Open in split view', 'split', id !== S.active && /^(https?|file):/.test(t.url) && !S.split?.includes(id)),
     item('sound', t.muted ? 'Unmute site' : 'Mute site', 'mute', !t.sleep && /^https?:/.test(t.url)), item('moon', 'Put to sleep', 'sleep', id !== S.active && !t.sleep && !t.why), el('hr'),
     item('x', 'Close', 'close'), item('x', 'Close other tabs', 'others', S.tabs.length > 1), item('x', 'Close tabs below', 'below', idx < S.tabs.length - 1), el('hr'), item('reload', 'Reopen closed tab', 'reopen'));
   m.hidden = false; const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.min(x, innerWidth - w - 8) + 'px'; m.style.top = Math.min(y, innerHeight - h - 8) + 'px';
@@ -350,6 +357,48 @@ function closeTabMenu() { const m = $('tabmenu'); if (!m.hidden) { m.hidden = tr
 addEventListener('pointerdown', e => { if (!e.target.closest('#tabmenu')) closeTabMenu(); }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape') closeTabMenu(); });
 addEventListener('blur', closeTabMenu);
+// ---- Notes: kept in this PC's Flanker profile ----
+const NOTES = 'flanker://notes', NKEY = 'flanker.notes';
+let notes = []; try { notes = JSON.parse(localStorage.getItem(NKEY) || '[]'); } catch {} let nsel = notes[0]?.id || null, nsaveT = 0;
+const nsave = () => localStorage.setItem(NKEY, JSON.stringify(notes));
+$('tonotes').append(svg(I.note, 18), el('span', '', 'Notes')); $('tonotes').onclick = () => send('page', NOTES);
+const ntitle = n => (n.text.trim().split('\n')[0] || 'New note').slice(0, 80);
+function drawNotes() {
+  const q = $('nq').value.trim().toLowerCase(), list = notes.filter(n => !q || n.text.toLowerCase().includes(q)).sort((a, b) => b.at - a.at);
+  $('nl').replaceChildren(...list.map(n => { const r = el('div', 'nitem', el('b', '', ntitle(n)), el('small', '', new Date(n.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))); r.setAttribute('aria-current', n.id === nsel); r.onclick = () => { nsel = n.id; drawNotes(); $('ntext').focus(); }; return r; }), ...(list.length ? [] : [el('div', 'none', q ? 'No note matches that.' : 'No notes yet.')]));
+  const n = notes.find(n => n.id === nsel); $('ned').hidden = !n; if (n && document.activeElement !== $('ntext')) $('ntext').value = n.text;
+  const del = el('button', '', 'Delete note'); del.type = 'button'; del.onclick = () => { if (!n || !confirm('Delete this note?')) return; notes = notes.filter(x => x !== n); nsel = notes[0]?.id || null; nsave(); drawNotes(); };
+  $('nfoot').replaceChildren(el('span', '', n ? `${n.text.trim().split(/\s+/).filter(Boolean).length} words, saved` : ''), ...(n ? [del] : []));
+}
+$('nnew').onclick = () => { const n = { id: Date.now().toString(36), text: '', at: Date.now() }; notes.unshift(n); nsel = n.id; nsave(); drawNotes(); $('ntext').value = ''; $('ntext').focus(); };
+$('ntext').oninput = () => { const n = notes.find(n => n.id === nsel); if (!n) return; n.text = $('ntext').value; n.at = Date.now(); clearTimeout(nsaveT); nsaveT = setTimeout(() => { nsave(); drawNotes(); }, 250); };
+$('nq').oninput = drawNotes;
+function notesShown(t) { const on = t?.url === NOTES; $('notes').hidden = !on; if (on && !notesShown.on) { if (!notes.length) $('nnew').click(); else drawNotes(); } notesShown.on = on; }
+// ---- Archive ----
+const ARCH = 'flanker://archive'; let arch = { items: [], days: 3 };
+$('toarch').append(svg(I.archive, 18), el('span', '', 'Archive')); $('toarch').onclick = () => send('page', ARCH);
+function drawArchive() {
+  const q = $('aq').value.trim().toLowerCase(), out = []; let day = '';
+  $('anote').textContent = arch.days ? `Tabs you have not opened for ${arch.days === 1 ? 'a day' : arch.days === 7 ? 'a week' : arch.days === 14 ? '2 weeks' : arch.days + ' days'} move here. Change this in Settings, under Memory.` : 'Archiving is off. Turn it on in Settings, under Memory.';
+  arch.items.forEach((x, i) => {
+    if (q && !(x.title + ' ' + x.url).toLowerCase().includes(q)) return;
+    const d = dayOf(x.when); if (d !== day) { day = d; out.push(el('div', 'day', d)); }
+    const n = item({ ...x, site: nice(x.url) }, { label: 'Remove from the archive', do: () => send('archive', 'remove:' + i) }); n.onclick = () => send('archive', 'open:' + i); out.push(n);
+  });
+  $('al').replaceChildren(...out, ...(out.length ? [] : [el('div', 'none', q ? 'Nothing in the archive matches that.' : 'Nothing archived yet.')]));
+}
+$('aq').oninput = drawArchive; $('aclear').onclick = () => { if (confirm('Clear the whole archive?')) send('archive', 'clear'); };
+function archShown(t) { const on = t?.url === ARCH; $('arch').hidden = !on; if (on && !archShown.on) send('archive', 'list'); archShown.on = on; }
+// ---- Spaces: each with its own tabs and sign-ins ----
+function drawSpaces(s) {
+  const box = $('spaces'), list = s.spaces || [], key = JSON.stringify([list, s.space]); if (box.dataset.k === key) return; box.dataset.k = key;
+  box.replaceChildren(...list.map(sp => {
+    const b = el('button', 'sp', el('i'), el('span', '', sp.name)); b.style.setProperty('--c', sp.color); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', (sp.id || '') === (s.space || '')); b.title = sp.name + ' (own sign-ins)';
+    b.onclick = () => send('space', 'switch:' + sp.id);
+    b.oncontextmenu = e => { e.preventDefault(); const n = prompt(`Rename "${sp.name}" (leave empty to keep it)` + (sp.id ? ', or type DELETE to delete it and close its tabs' : ''), sp.name); if (n === null) return; if (n === 'DELETE' && sp.id) send('space', 'delete:' + sp.id); else if (n.trim()) send('space', `rename:${sp.id}:${n.trim()}`); };
+    return b;
+  }), (() => { const a = el('button', 'spadd', svg(I.plus, 14)); a.title = 'New Space, with its own sign-ins'; a.setAttribute('aria-label', a.title); a.onclick = () => { const n = prompt('Name the new Space (for example Work or School)'); if (n?.trim()) send('space', 'new:' + n.trim()); }; return a; })());
+}
 // ---- a sleeping tab wakes up: its last picture, softly, until the live page has drawn itself ----
 function wake(w) { const i = $('wakeimg'); if (w.preview) i.src = 'data:image/jpeg;base64,' + w.preview; else i.removeAttribute('src'); root.classList.add('waking'); }
 function woke() { root.classList.remove('waking'); $('wakeimg').removeAttribute('src'); }
@@ -366,6 +415,7 @@ chrome.webview.addEventListener('message', ({ data: m }) => {
   if (m.settings) { pv = m.settings; drawPrefs(); }
   if (m.perms) { perms = m.perms; drawPrefs(); }
   if (m.cleared) { cleared = true; drawPrefs(); }
+  if (m.archive) { arch = m.archive; drawArchive(); }
   if (m.extnote) extnote(m.extnote);
   if ('unask' in m) { asks = asks.filter(a => a.id !== m.unask); showAsk(); }
   if (m.wake) wake(m.wake);
