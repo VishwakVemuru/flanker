@@ -10,6 +10,14 @@ pub const WM_UPDATE: u32 = WM_APP + 6;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "VishwakVemuru/flanker";
 static INBOX: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+/// The newest release as GitHub described it: Flanker's own record, so the interface never names what gets installed.
+static FOUND: Mutex<Option<(String, u64, String)>> = Mutex::new(None);
+
+/// Only a plain file of this project's releases: https, github.com, no climbing out with .. or encoded dots.
+fn ours(url: &str) -> bool {
+    let Some(path) = url.strip_prefix("https://github.com/") else { return false };
+    path.starts_with(&format!("{REPO}/releases/download/")) && !path.contains("..") && !path.contains('%') && !path.contains('\\') && !path.contains('?') && !path.contains('#') && path.split('/').count() == 6 && path.ends_with("-setup.exe")
+}
 
 fn post(hwnd: isize, v: Value) { INBOX.lock().unwrap().push(v); unsafe { let _ = PostMessageW(Some(HWND(hwnd as _)), WM_UPDATE, WPARAM(0), LPARAM(0)); } }
 fn agent() -> ureq::Agent { ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(300))).user_agent(format!("FlankerBrowser/{VERSION} (update check)")).build().into() }
@@ -42,15 +50,20 @@ impl App {
                 let asset = rel["assets"].as_array().into_iter().flatten().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with("-setup.exe"))).cloned().ok_or("The new release has no Setup.exe")?;
                 // the release notes carry the installer's SHA-256 so a damaged or swapped download is refused
                 let sha = rel["body"].as_str().unwrap_or("").split(|c: char| !c.is_ascii_hexdigit()).find(|w| w.len() == 64).unwrap_or("").to_lowercase();
-                Ok(json!({ "version": VERSION, "latest": tag, "available": true, "url": asset["browser_download_url"], "size": asset["size"], "sha": sha, "notes": rel["body"] }))
+                let url = asset["browser_download_url"].as_str().unwrap_or("").to_string();
+                if !ours(&url) || sha.len() != 64 { return Err("The new release could not be checked".into()); }
+                *FOUND.lock().unwrap() = Some((url, asset["size"].as_u64().unwrap_or(0), sha));
+                Ok(json!({ "version": VERSION, "latest": tag, "available": true, "notes": rel["body"] }))
             })();
             post(hwnd, json!({ "update": r.unwrap_or_else(|e| json!({ "version": VERSION, "error": e })) }));
         });
     }
 
     /// "Update": fetch, check, run the installer quietly, and close so it can replace us.
-    pub fn install_update(&self, url: String, size: u64, sha: String) {
-        if !url.starts_with(&format!("https://github.com/{REPO}/releases/download/")) || sha.len() != 64 { return self.tell(json!({ "update": { "error": "That update could not be checked, so it was not installed" } })); }
+    pub fn install_update(&self) {
+        // what to install comes only from Flanker's own record of GitHub's answer
+        let Some((url, size, sha)) = FOUND.lock().unwrap().clone() else { return self.tell(json!({ "update": { "error": "Check for updates first" } })); };
+        if !ours(&url) || sha.len() != 64 { return self.tell(json!({ "update": { "error": "That update could not be checked, so it was not installed" } })); }
         self.tell(json!({ "update": { "downloading": true } }));
         let hwnd = self.hwnd.0 as isize;
         std::thread::spawn(move || {
@@ -119,5 +132,12 @@ fn sha256(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     #[test] fn sha() { assert_eq!(super::sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"); }
+    #[test] fn only_ours() {
+        assert!(super::ours("https://github.com/VishwakVemuru/flanker/releases/download/v1.0.1/Flanker-1.0.1-setup.exe"));
+        assert!(!super::ours("https://github.com/VishwakVemuru/flanker/releases/download/../../../evil/x/releases/download/v1/x-setup.exe"));
+        assert!(!super::ours("https://github.com/VishwakVemuru/flanker/releases/download/v1/%2e%2e/x-setup.exe"));
+        assert!(!super::ours("https://github.com.evil.com/VishwakVemuru/flanker/releases/download/v1/x-setup.exe"));
+        assert!(!super::ours("http://github.com/VishwakVemuru/flanker/releases/download/v1/x-setup.exe"));
+    }
     #[test] fn order() { assert!(super::newer("v1.0.10", "1.0.9")); assert!(!super::newer("1.0.0", "1.0.0")); }
 }

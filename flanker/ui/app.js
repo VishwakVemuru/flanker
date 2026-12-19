@@ -348,7 +348,7 @@ let upd = {};
 function updateRow() {
   if (upd.store) return opt('Updates', 'The Microsoft Store keeps Flanker up to date.', el('span', 'done-note', 'Automatic'));
   if (upd.downloading) return opt('Updates', 'Downloading the new version. Flanker restarts by itself when it is ready.', el('span', 'done-note', '…'));
-  if (upd.available) { const b = btn(`Update to ${upd.latest.replace(/^v/, '')}`, () => send('update', 'install:' + JSON.stringify({ url: upd.url, size: upd.size, sha: upd.sha })), 'main'); return opt('A new version is ready', 'Your tabs come back after the restart.', b); }
+  if (upd.available) { const b = btn(`Update to ${upd.latest.replace(/^v/, '')}`, () => send('update', 'install'), 'main'); return opt('A new version is ready', 'Your tabs come back after the restart.', b); }
   return opt('Updates', upd.error ? upd.error : upd.latest ? 'You have the newest version.' : 'Flanker looks for a new version once a day.', btn('Check now', () => send('update', 'check')));
 }
 function prefsShown(t) {

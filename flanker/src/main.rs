@@ -459,7 +459,7 @@ impl App {
                 "settings" => self.settings_command(value),
                 "archive" => self.archive_command(value),
                 "space" => self.space_command(value),
-                "update" => match value.split_once(':') { Some(("install", j)) => { let v: Value = serde_json::from_str(j).unwrap_or_default(); self.install_update(v["url"].as_str().unwrap_or("").into(), v["size"].as_u64().unwrap_or(0), v["sha"].as_str().unwrap_or("").into()); } _ => self.check_update(value == "check") },
+                "update" => match value { "install" => self.install_update(), v => self.check_update(v == "check") },
                 "ext" => self.extension_command(value),
                 "home" => self.home_command(value),
                 "newtab" => { self.open(Some(value), true); }
