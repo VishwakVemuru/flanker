@@ -6,3 +6,4 @@
 - **Phosphor Icons** (MIT).
 - Home page photos: **Wikimedia Commons** Picture of the Day (each photo's own free licence, credited on screen),
   or **Unsplash** with your own key. Weather: **Open-Meteo** (CC BY 4.0). Place names: **OpenStreetMap** (ODbL).
+- **Mozilla Readability** (Apache-2.0), for reader mode: `flanker/ui/readability.js`.
