@@ -140,7 +140,8 @@ fn manifest(dir: &Path) -> Option<Value> { serde_json::from_str(&std::fs::read_t
 fn text(dir: &Path, m: &Value, key: &str) -> String {
     let v = m[key].as_str().unwrap_or("").to_string();
     let Some(k) = v.strip_prefix("__MSG_").and_then(|s| s.strip_suffix("__")) else { return v };
-    let lang = m["default_locale"].as_str().unwrap_or("en");
+    // a language name is letters, digits, - and _ only: nothing that climbs out of the folder
+    let lang = m["default_locale"].as_str().filter(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or("en");
     let msgs: Value = std::fs::read_to_string(dir.join("_locales").join(lang).join("messages.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     msgs.as_object().and_then(|o| o.iter().find(|(n, _)| n.eq_ignore_ascii_case(k))).and_then(|(_, v)| v["message"].as_str()).unwrap_or(&v).to_string()
 }
@@ -156,7 +157,10 @@ fn icon(dir: &Path, m: &Value) -> String {
     };
     let path = pick(&m["action"]["default_icon"]).or_else(|| pick(&m["browser_action"]["default_icon"])).or_else(|| pick(&m["icons"]));
     let Some(p) = path else { return String::new() };
-    let Ok(b) = std::fs::read(dir.join(p.trim_start_matches('/'))) else { return String::new() };
+    // only a file inside the extension's own folder
+    let Ok(f) = dir.join(p.trim_start_matches('/')).canonicalize() else { return String::new() };
+    if !dir.canonicalize().is_ok_and(|d| f.starts_with(d)) { return String::new(); }
+    let Ok(b) = std::fs::read(f) else { return String::new() };
     if b.len() > 300_000 { return String::new(); }
     format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))
 }

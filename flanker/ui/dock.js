@@ -72,7 +72,7 @@
   const dock = el('div', { class: 'dock', role: 'toolbar', 'aria-label': 'Page tools' }, [rim,
     tool('Find on page', CFG.icons.find, () => finding(!dock.classList.contains('finding')), 'lead'),
     el('div', { class: 'field' }, [input, tool('Close find', CFG.icons.x, () => finding(false), 'mini')]),
-    tool('Screenshot', CFG.icons.shot, () => { host.hidden = true; requestAnimationFrame(() => requestAnimationFrame(() => { send('shot'); setTimeout(() => { host.hidden = false; show(); }, 500); })); }),
+    tool('Screenshot', CFG.icons.shot, () => { host.hidden = true; requestAnimationFrame(() => requestAnimationFrame(() => { send('shot'); const fl = document.createElement('flanker-flash'); fl.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#fff;pointer-events:none;opacity:.75;transition:opacity .45s ease-out'; document.documentElement.append(fl); requestAnimationFrame(() => requestAnimationFrame(() => { fl.style.opacity = '0'; setTimeout(() => fl.remove(), 500); })); setTimeout(() => { host.hidden = false; show(); }, 500); })); }),
     tool('Reader', CFG.icons.reader, () => send('reader')), tool('Only the page', CFG.icons.full, () => send('full')), glassButton]);
   // keep what is typed here away from the page's own keyboard shortcuts
   for (const t of ['keydown', 'keyup', 'keypress', 'input', 'beforeinput', 'paste', 'copy', 'pointerdown', 'mousedown', 'click']) host.addEventListener(t, e => e.stopPropagation());

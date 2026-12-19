@@ -6,6 +6,10 @@
 !/README.md
 !/LICENSE
 !/NOTICE.md
+!/PRIVACY.md
+!/store/
+/store/package/
+/store/*.msix
 !/.github/
 !/flanker/
 !/spike/

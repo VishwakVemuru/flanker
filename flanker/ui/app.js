@@ -74,7 +74,7 @@ function render(s) {
   $('splitx').hidden = !s.split; if (s.split && !$('splitx').firstChild) $('splitx').append(svg(I.split, 16), el('span', '', 'Split'), svg(I.x, 12));
   highlight();
   $('start').hidden = !!t?.url; inner(t); prefsShown(t); notesShown(t); archShown(t);
-  const web = /^(https?|file):/.test(t?.url ?? ''); star.hidden = !/^https?:|^file:/.test(t?.url ?? ''); star.setAttribute('aria-pressed', !!s.starred); star.replaceChildren(svg(s.starred ? I.starred : I.star, 18)); star.title = s.starred ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'; star.setAttribute('aria-label', star.title); $('reload').disabled = !web; const have = s.store && exts.some(x => x.id === s.store); $('addext').hidden = !s.store; $('addext').textContent = have ? 'Added' : 'Add to Flanker'; $('addext').disabled = !!have; $('back').disabled = !s.back; $('fwd').disabled = !s.fwd; $('reload').disabled = !t?.url;
+  const web = /^(https?|file):/.test(t?.url ?? ''); star.hidden = !/^https?:|^file:/.test(t?.url ?? ''); star.setAttribute('aria-pressed', !!s.starred); if (star.firstChild !== starIcon) star.replaceChildren(starIcon); if (!pouring) starIcon.liquid.setAttribute('d', 'M0 256V' + (s.starred ? 0 : 256) + 'H256V256z'); star.title = s.starred ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'; star.setAttribute('aria-label', star.title); $('reload').disabled = !web; const have = s.store && exts.some(x => x.id === s.store); $('addext').hidden = !s.store; $('addext').textContent = have ? 'Added' : 'Add to Flanker'; $('addext').disabled = !!have; $('back').disabled = !s.back; $('fwd').disabled = !s.fwd; $('reload').disabled = !t?.url;
   if (document.activeElement !== url || before?.id !== t?.id) { url.value = nice(t?.url ?? ''); }
   const c = $('form').classList; c.toggle('done', c.contains('loading') && !t?.loading); c.toggle('loading', !!t?.loading);
   const sh = $('shield'); sh.hidden = !/^http/.test(t?.url ?? ''); sh.className = s.off ? 'off' : ''; sh.replaceChildren(svg(s.off ? I.shieldoff : I.shield, 18), s.off ? 'Off' : s.blocked ? String(s.blocked) : '');
@@ -183,7 +183,26 @@ function downloads(l) {
 }
 // ---- star, History, Bookmarks, suggestions ----
 const HIST = 'flanker://history', MARKS = 'flanker://bookmarks', star = $('star');
-star.onclick = () => { play(star.firstChild, [{ transform: 'scale(1)' }, { transform: 'scale(1.35) rotate(-12deg)', offset: .4 }, { transform: 'none' }], { duration: 460 }); send('star'); };
+// the star fills like a glass: the liquid rises, sloshes and settles (and drains when you take the bookmark away)
+const starIcon = (() => {
+  const ns = 'http://www.w3.org/2000/svg', mk = (t, a) => { const n = document.createElementNS(ns, t); for (const k in a) n.setAttribute(k, a[k]); return n; };
+  const s = mk('svg', { width: 18, height: 18, viewBox: '0 0 256 256', 'aria-hidden': 'true', style: 'overflow:visible' }), clip = mk('clipPath', { id: 'starfill' });
+  clip.append(mk('path', { d: I.starred })); const defs = mk('defs', {}); defs.append(clip);
+  const g = mk('g', { 'clip-path': 'url(#starfill)' }), liquid = mk('path', { d: 'M0 256V256H256V256z', fill: '#F5B400' }); g.append(liquid);
+  s.append(defs, g, mk('path', { d: I.star, fill: 'currentColor' })); s.liquid = liquid; return s;
+})();
+let pouring = 0;
+function pour(full) {
+  const p = starIcon.liquid, top = y => 'M0 256V' + y + 'H256V256z'; cancelAnimationFrame(pouring);
+  if (still) { p.setAttribute('d', top(full ? 0 : 256)); return; }
+  const t0 = performance.now(), T = full ? 1500 : 450;
+  if (full) play(starIcon, [{ transform: 'scale(1)' }, { transform: 'scale(1.45)', offset: .2 }, { transform: 'scale(1.4)', offset: .7 }, { transform: 'scale(1)' }], { duration: T, easing: 'ease-in-out' });
+  const step = n => { const k = Math.min(1, (n - t0) / T), up = 1 - Math.pow(1 - k, 2), y = full ? 240 - 260 * up : 256 * k, amp = full ? 34 * Math.pow(1 - k, 1.3) : 12 * (1 - k);
+    let d = 'M0 256'; for (let x = 0; x <= 256; x += 16) d += 'L' + x + ' ' + (y + Math.sin(x / 38 + k * 17) * amp + (x - 128) / 128 * amp * .7 * Math.cos(k * 13)).toFixed(1);
+    p.setAttribute('d', d + 'L256 256z'); if (k < 1) pouring = requestAnimationFrame(step); else { pouring = 0; p.setAttribute('d', top(full ? 0 : 256)); } };
+  pouring = requestAnimationFrame(step);
+}
+star.onclick = () => { pour(!S.starred); send('star'); };
 $('tomarks').append(svg(I.star, 18), el('span', '', 'Bookmarks')); $('tohist').append(svg(I.clock, 18), el('span', '', 'History'));
 $('tomarks').onclick = () => send('page', MARKS); $('tohist').onclick = () => send('page', HIST);
 const ago = w => { const d = new Date(w * 1000); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
@@ -283,7 +302,7 @@ function extensions(l) {
   if (S.store) render(S);
 }
 function extnote(n) {
-  const box = $('note'); clearTimeout(noteTimer);
+  const box = $('note'); clearTimeout(noteTimer); box.className = '';
   box.textContent = n.state === 'getting' ? 'Adding the extension…' : n.state === 'added' ? `Added ${n.name || 'the extension'}. Its button is next to the address bar.` : `Could not add this extension. ${n.why || ''}`;
   box.classList.toggle('bad', n.state === 'failed'); const f = $('form').getBoundingClientRect(); box.style.left = f.left + 'px';
   const was = box.hidden; box.hidden = false; hole(); if (was) play(box, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 260 });
@@ -300,7 +319,7 @@ const put = o => send('settings', 'set:' + JSON.stringify(o));
 const since = t => { if (!t) return 'never'; const d = Math.round((Date.now() / 1000 - t) / 86400); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
 function drawPrefs() {
   if (!pv) return; const v = pv.values;
-  const theme = el('div', 'seg2', ...[['system', 'Match Windows'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', (v.theme || 'system') === k); b.onclick = () => put({ theme: k }); return b; }));
+  const theme = el('div', 'seg2', ...[['system', 'Match Windows'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', (v.theme || 'system') === k); b.onclick = e => spread(e, () => put({ theme: k })); return b; }));
   const eng = el('select'); for (const e of pv.engines) { const o = el('option', '', e.name); o.value = e.id; o.selected = e.id === v.search; eng.append(o); } eng.onchange = () => put({ search: eng.value });
   const L = pv.lists || {};
   const offList = pv.blockingOff.length ? el('div', 'plist', ...pv.blockingOff.map(s => el('div', 'pitem', el('span', '', s), btn('Block ads again', () => send('settings', 'unblockoff:' + s))))) : el('div', 'muted2', 'Blocking is on for every site.');
@@ -308,7 +327,9 @@ function drawPrefs() {
   const what = [['history', 'History', true], ['cookies', 'Cookies and site data', false], ['cache', 'Cached pictures and files', true], ['downloads', 'Download list', false], ['passwords', 'Saved passwords', false], ['autofill', 'Form fill-in data', false]].map(([k, t, on]) => { const c = el('input'); c.type = 'checkbox'; c.value = k; c.checked = on; return el('label', '', c, t); });
   const span = el('select'); for (const [s, t] of [[3600, 'The last hour'], [86400, 'The last day'], [604800, 'The last 7 days'], [0, 'All time']]) { const o = el('option', '', t); o.value = s; span.append(o); }
   const checks = el('div', 'checks', ...what);
-  const clear = btn('Clear data', () => { const w = what.map(l => l.firstChild).filter(c => c.checked).map(c => c.value); if (!w.length) return; cleared = false; send('settings', 'clear:' + JSON.stringify({ what: w, span: +span.value })); clear.disabled = true; clear.textContent = 'Clearing…'; }, 'main bad');
+  // press and hold: the button fills, and letting go early cancels, so nothing is cleared by a stray click
+  const clear = btn('Hold to clear', () => {}, 'main bad hold');
+  holdToConfirm(clear, () => { const w = what.map(l => l.firstChild).filter(c => c.checked).map(c => c.value); if (!w.length) return; cleared = false; send('settings', 'clear:' + JSON.stringify({ what: w, span: +span.value })); clear.disabled = true; clear.textContent = 'Clearing…'; });
   $('pl').replaceChildren(
     el('div', 'sec', 'Appearance'), el('div', 'card', opt('Light or dark', 'For Flanker and for websites that offer both.', theme)),
     el('div', 'sec', 'Search'), el('div', 'card', opt('Search engine', 'Used when what you type is not an address.', eng)),
@@ -321,11 +342,18 @@ function drawPrefs() {
       opt('Memory limit', 'Over the limit, the tabs you have not used for longest sleep first.', (() => { const s = el('select'); for (const m of [600, 800, 1000, 1500, 2000, 3000, 4000]) { const o = el('option', '', (m / 1000).toFixed(1) + ' GB'); o.value = m; o.selected = m === rules.limit; s.append(o); } s.onchange = () => { rules.limit = +s.value; send('sleep', JSON.stringify(rules)); }; return s; })())),
     el('div', 'sec', 'Clear browsing data'), el('div', 'card', checks, opt('From', '', span, ' ', clear), ...(cleared ? [el('div', 'muted2 done-note', 'Cleared.')] : [])),
     el('div', 'sec', 'Site permissions'), el('div', 'card', el('div', 'opt', el('span', '', 'Your answers to sites', el('small', '', 'Reset one to be asked again next time.'))), permList),
-    el('div', 'sec', 'About'), el('div', 'card', opt('Flanker 0.5', 'Open source, GPL-3.0. Everything you do stays on this PC.', btn('Source code', () => send('newtab', 'https://github.com/VishwakVemuru/flanker')))));
+    el('div', 'sec', 'About'), el('div', 'card', opt(`Flanker ${upd.version || ''}`, 'Open source, GPL-3.0. Everything you do stays on this PC.', btn('Source code', () => send('newtab', 'https://github.com/VishwakVemuru/flanker'))), updateRow()));
+}
+let upd = {};
+function updateRow() {
+  if (upd.store) return opt('Updates', 'The Microsoft Store keeps Flanker up to date.', el('span', 'done-note', 'Automatic'));
+  if (upd.downloading) return opt('Updates', 'Downloading the new version. Flanker restarts by itself when it is ready.', el('span', 'done-note', '…'));
+  if (upd.available) { const b = btn(`Update to ${upd.latest.replace(/^v/, '')}`, () => send('update', 'install:' + JSON.stringify({ url: upd.url, size: upd.size, sha: upd.sha })), 'main'); return opt('A new version is ready', 'Your tabs come back after the restart.', b); }
+  return opt('Updates', upd.error ? upd.error : upd.latest ? 'You have the newest version.' : 'Flanker looks for a new version once a day.', btn('Check now', () => send('update', 'check')));
 }
 function prefsShown(t) {
   const on = t?.url === SETTINGS; $('prefs').hidden = !on;
-  if (on && !prefsShown.on) { send('settings', 'get'); send('settings', 'perms'); } prefsShown.on = on;
+  if (on && !prefsShown.on) { send('settings', 'get'); send('settings', 'perms'); send('update', ''); } prefsShown.on = on;
 }
 // ---- the shield's menu: how much was blocked here, on/off for this site, and "this site is broken" ----
 let brokeNote = false;
@@ -351,7 +379,9 @@ function tabMenu(id, x, y) {
     item('sound', t.muted ? 'Unmute site' : 'Mute site', 'mute', !t.sleep && /^https?:/.test(t.url)), item('moon', 'Put to sleep', 'sleep', id !== S.active && !t.sleep && !t.why), el('hr'),
     item('x', 'Close', 'close'), item('x', 'Close other tabs', 'others', S.tabs.length > 1), item('x', 'Close tabs below', 'below', idx < S.tabs.length - 1), el('hr'), item('reload', 'Reopen closed tab', 'reopen'));
   m.hidden = false; const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.min(x, innerWidth - w - 8) + 'px'; m.style.top = Math.min(y, innerHeight - h - 8) + 'px';
-  hole(); play(m, [{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'none' }], { duration: 160 }); m.querySelector('button:not(:disabled)')?.focus();
+  // it grows out of the point you clicked
+  m.style.transformOrigin = `${x - parseFloat(m.style.left)}px ${y - parseFloat(m.style.top)}px`;
+  hole(); play(m, [{ transform: 'scale(.12)', opacity: 0 }, { transform: 'scale(1.02)', opacity: 1, offset: .7 }, { transform: 'scale(1)', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' }); m.querySelector('button:not(:disabled)')?.focus();
 }
 function closeTabMenu() { const m = $('tabmenu'); if (!m.hidden) { m.hidden = true; hole(); if (!side.matches(':hover')) leave(); } }
 addEventListener('pointerdown', e => { if (!e.target.closest('#tabmenu')) closeTabMenu(); }, true);
@@ -399,6 +429,35 @@ function drawSpaces(s) {
     return b;
   }), (() => { const a = el('button', 'spadd', svg(I.plus, 14)); a.title = 'New Space, with its own sign-ins'; a.setAttribute('aria-label', a.title); a.onclick = () => { const n = prompt('Name the new Space (for example Work or School)'); if (n?.trim()) send('space', 'new:' + n.trim()); }; return a; })());
 }
+// ---- small motions ----
+// the new look spreads out in a circle from the button you pressed
+function spread(e, change) {
+  if (still || !document.startViewTransition) { change(); return; }
+  const x = e.clientX, y = e.clientY, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const vt = document.startViewTransition(() => new Promise(res => { change(); setTimeout(res, 260); }));
+  vt.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 560, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+}
+function holdToConfirm(b, done) {
+  let t = 0, a = null;
+  const go = e => { if (b.disabled || e.button > 0) return; b.style.setProperty('--fill', '0%'); a = still ? null : b.animate([{ '--fill': '0%' }, { '--fill': '100%' }], { duration: 900, easing: 'linear', fill: 'forwards' }); t = setTimeout(() => { a?.cancel(); b.style.setProperty('--fill', '100%'); done(); }, 900); };
+  const stop = () => { clearTimeout(t); if (a) { a.cancel(); a = null; } if (!b.disabled) b.style.setProperty('--fill', '0%'); };
+  b.addEventListener('pointerdown', go); b.addEventListener('pointerup', stop); b.addEventListener('pointerleave', stop);
+  b.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) go(e); }); b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') stop(); });
+}
+// bar buttons lean a little toward the pointer, their icons a little further
+for (const b of document.querySelectorAll('#bar .group button')) {
+  b.addEventListener('pointermove', e => { if (still) return; const q = b.getBoundingClientRect(), c = v => Math.max(-1, Math.min(1, v)), x = c((e.clientX - q.left) / q.width * 2 - 1), y = c((e.clientY - q.top) / q.height * 2 - 1); b.style.transform = `translate(${x * 3}px,${y * 2}px)`; if (b.firstChild) b.firstChild.style.transform = `translate(${x * 2.5}px,${y * 2}px)`; });
+  b.addEventListener('pointerleave', () => { b.style.transform = ''; if (b.firstChild) b.firstChild.style.transform = ''; });
+}
+// a screenshot: the card with the picture drops in under the address bar
+function shotTaken(s) {
+  const box = $('note'); clearTimeout(noteTimer);
+  const img = el('img'); img.src = s.img; img.alt = ''; const show = el('button', 'btn2', 'Show in folder'); show.type = 'button'; show.onclick = () => send('reveal', s.path);
+  box.className = 'shot'; box.replaceChildren(img, el('span', '', 'Saved to Pictures › Flanker'), show);
+  const f = $('form').getBoundingClientRect(); box.style.left = f.left + 'px'; box.hidden = false; hole();
+  play(box, [{ opacity: 0, transform: 'translateY(40px) scale(1.4)' }, { opacity: 1, transform: 'translateY(-4px) scale(.98)', offset: .7 }, { opacity: 1, transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.3,1)' });
+  noteTimer = setTimeout(() => { box.hidden = true; box.className = ''; hole(); }, 5000);
+}
 // ---- a sleeping tab wakes up: its last picture, softly, until the live page has drawn itself ----
 function wake(w) { const i = $('wakeimg'); if (w.preview) i.src = 'data:image/jpeg;base64,' + w.preview; else i.removeAttribute('src'); root.classList.add('waking'); }
 function woke() { root.classList.remove('waking'); $('wakeimg').removeAttribute('src'); }
@@ -416,7 +475,9 @@ chrome.webview.addEventListener('message', ({ data: m }) => {
   if (m.perms) { perms = m.perms; drawPrefs(); }
   if (m.cleared) { cleared = true; drawPrefs(); }
   if (m.archive) { arch = m.archive; drawArchive(); }
+  if (m.update) { upd = { ...upd, ...m.update }; if (!m.update.downloading) delete upd.downloading; drawPrefs(); $('toset').classList.toggle('dot', !!upd.available); }
   if (m.extnote) extnote(m.extnote);
+  if (m.shot) shotTaken(m.shot);
   if ('unask' in m) { asks = asks.filter(a => a.id !== m.unask); showAsk(); }
   if (m.wake) wake(m.wake);
   if (m.woke) woke();

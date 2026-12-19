@@ -13,6 +13,7 @@ mod lists;
 mod settings;
 mod archive;
 mod spaces;
+mod update;
 mod sleep;
 
 use base64::Engine as _;
@@ -429,6 +430,7 @@ impl App {
                 "ready" => { self.refresh(); self.tell_sites(); for t in self.tabs.borrow().iter() { self.tell_icon(t); } self.tell_downloads(); self.tell_extensions(); }
                 "dl" => self.download_command(value),
                 "star" => self.toggle_star(),
+                "reveal" => { let p = PathBuf::from(value); if p.starts_with(self.pictures()) && p.exists() { let _ = windows::Win32::UI::Shell::ShellExecuteW(None, w!("open"), w!("explorer.exe"), &HSTRING::from(format!("/select,\"{}\"", p.display())), None, SW_SHOWNORMAL); } }
                 "unsplit" => { self.split.set(None); let a = self.active.get(); self.show(a); }
                 // the tab's right-click menu: `act:id`
                 "tab" => {
@@ -457,6 +459,7 @@ impl App {
                 "settings" => self.settings_command(value),
                 "archive" => self.archive_command(value),
                 "space" => self.space_command(value),
+                "update" => match value.split_once(':') { Some(("install", j)) => { let v: Value = serde_json::from_str(j).unwrap_or_default(); self.install_update(v["url"].as_str().unwrap_or("").into(), v["size"].as_u64().unwrap_or(0), v["sha"].as_str().unwrap_or("").into()); } _ => self.check_update(value == "check") },
                 "ext" => self.extension_command(value),
                 "home" => self.home_command(value),
                 "newtab" => { self.open(Some(value), true); }
@@ -539,14 +542,23 @@ impl App {
             _ => {}
         }
     }
+    /// Where screenshots go: Pictures\Flanker.
+    fn pictures(&self) -> PathBuf { unsafe { SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None).map(|p| PathBuf::from(CoTaskMemPWSTR::from(p).to_string()).join("Flanker")).unwrap_or_default() } }
     fn screenshot(&self, page: &ICoreWebView2) -> Result<()> {
         unsafe {
             let dir = PathBuf::from(CoTaskMemPWSTR::from(SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None)?).to_string()).join("Flanker");
             let _ = std::fs::create_dir_all(&dir);
             let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-            let stream = SHCreateStreamOnFileEx(&HSTRING::from(dir.join(format!("Flanker {t}.png")).as_os_str()), (STGM_CREATE | STGM_WRITE).0, 0x80, true, None)?;
+            let file = dir.join(format!("Flanker {t}.png"));
+            let stream = SHCreateStreamOnFileEx(&HSTRING::from(file.as_os_str()), (STGM_CREATE | STGM_WRITE).0, 0x80, true, None)?;
             let keep = stream.clone();
-            page.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &CapturePreviewCompletedHandler::create(Box::new(move |e| { let _ = keep.Commit(STGC_DEFAULT); e })))
+            page.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &CapturePreviewCompletedHandler::create(Box::new(move |e| {
+                let _ = keep.Commit(STGC_DEFAULT);
+                drop(keep);
+                // where it went, with the picture itself for the little card that drops in
+                if let (Some(a), Ok(b)) = (app(), std::fs::read(&file)) { a.tell(json!({ "shot": { "path": file, "img": format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&b)) } })); }
+                e
+            })))
         }
     }
     /// Keyboard shortcuts that work wherever the focus is. Returns true when handled.
@@ -816,6 +828,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
         ext::WM_EXT => { if let Some(a) = app() { a.extensions_inbox(); } return LRESULT(0); }
         home::WM_HOME => { home::inbox(); return LRESULT(0); }
         lists::WM_LISTS => { lists::arrived(); return LRESULT(0); }
+        update::WM_UPDATE => { update::inbox(); return LRESULT(0); }
         // a lone Alt would start Windows' invisible menu mode, which stalls the window until the next key; Alt+Space still opens the window menu
         WM_SYSCOMMAND if (w.0 & 0xFFF0) == SC_KEYMENU as usize && l.0 != ' ' as isize => return LRESULT(0),
         WM_NCCALCSIZE if w.0 != 0 => { // no system title bar: our bar takes its place
@@ -919,8 +932,8 @@ fn main() -> Result<()> {
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(wndproc), lpszClassName: w!("Flanker"), hInstance: inst.into(), hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: LoadIconW(Some(inst.into()), PCWSTR(1 as _)).unwrap_or_default(), hbrBackground: paint, ..Default::default() });
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(plain), lpszClassName: w!("FlankerPage"), hInstance: inst.into(), hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() });
         // test copies can open out of sight, so they never land on the screen you are using
-        let s = if has("--offscreen") { RECT { left: -6000, top: 0, right: -6000 + 1400, bottom: 900 } } else { target_screen() };
-        let (w, h) = (1360.min(s.right - s.left - 60), 860.min(s.bottom - s.top - 60));
+        let s = if has("--offscreen") { RECT { left: -6000, top: 0, right: -6000 + 1920, bottom: 1080 } } else { target_screen() };
+        let (w, h) = if has("--offscreen") { (1920, 1080) } else { (1360.min(s.right - s.left - 60), 860.min(s.bottom - s.top - 60)) };
         let hwnd = CreateWindowExW(Default::default(), w!("Flanker"), w!("Flanker"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, s.left + (s.right - s.left - w) / 2, s.top + (s.bottom - s.top - h) / 2, w, h, None, None, Some(inst.into()), None)?;
         // keep Windows' own shadow, rounded corners and snap behaviour on the borderless window
         let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0 });
@@ -1014,6 +1027,9 @@ fn main() -> Result<()> {
         a.load_history();
         // fresh filter lists a couple of minutes after start, when they are a few days old
         a.later(120_000, || if let Some(a) = app() { a.update_lists(false); });
+        // a look for a new Flanker a minute and a half in, then every six hours while it stays open
+        fn every(a: &App) { a.check_update(false); a.later(6 * 3_600_000, || if let Some(a) = app() { every(&a); }); }
+        a.later(90_000, || if let Some(a) = app() { every(&a); });
         a.tick();
         a.layout();
         ui.Navigate(&HSTRING::from(HOME))?;

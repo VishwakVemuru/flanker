@@ -1,0 +1,15 @@
+// Microsoft Store screenshots (1920x1080) from an off-screen copy, drawn by Windows with the pages included.
+import fs from 'node:fs'; import { execFileSync } from 'node:child_process'; import { launch, sleep } from './cdp2.mjs'
+const D = '../store/screenshots'; fs.mkdirSync(D, { recursive: true })
+const f = await launch(['--url', 'https://en.wikipedia.org/wiki/Sukhoi_Su-27'], 9492, true, 'profile-shots'); await sleep(7000)
+const grab = name => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Drawing; Add-Type 'using System;using System.Runtime.InteropServices;public static class Q{[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("user32.dll")]public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);public struct R{public int L,T,Q,B;}}'; [void][Q]::SetProcessDPIAware(); $h=(Get-Process -Id ${f.app.pid}).MainWindowHandle; $r=New-Object Q+R; [void][Q]::GetWindowRect($h,[ref]$r); $b=New-Object Drawing.Bitmap ($r.Q-$r.L),($r.B-$r.T); $g=[Drawing.Graphics]::FromImage($b); $dc=$g.GetHdc(); [void][Q]::PrintWindow($h,$dc,2); $g.ReleaseHdc($dc); $b.Save('${D}/${name}.png'); "$($b.Width)x$($b.Height)"`]).toString().trim()
+const ui = c => f.ui.run(`chrome.webview.postMessage(${JSON.stringify(c)})`)
+const y = await f.page('wikipedia.org')
+await f.ui.run(`$('shield').click()`); await sleep(700); console.log('2-blocking', grab('2-blocking')); await f.ui.run(`$('shield').click()`); await sleep(300)
+await y.dock(`flankerNative('reader|')`); await sleep(1500); console.log('4-reader', grab('4-reader')); await y.dock(`flankerNative('reader|')`); await sleep(500)
+await ui('new|'); await sleep(800); await ui('go|https://en.wikipedia.org/wiki/Moon'); await sleep(6000)
+await ui('tab|split:' + await f.ui.run('S.tabs[0].id')); await sleep(2500); console.log('3-split', grab('3-split')); await ui('unsplit|'); await sleep(500)
+await f.ui.run(`localStorage.setItem('flanker.home', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('flanker.home')||'{}'), {name:'Alex', focus:{date:new Date().toISOString().slice(0,10).replace(/-/g,'-'),text:'Plan the trip',done:false}})))`)
+await ui('new|'); await sleep(500); await f.ui.run('location.reload()'); await sleep(6000); console.log('1-home', grab('1-home'))
+await ui('space|new:Work'); await sleep(1200); await ui('space|switch:'); await sleep(800); await ui('pin|1'); await ui(`show|` + await f.ui.run('S.tabs[0].id')); await sleep(2500); console.log('5-sidebar', grab('5-sidebar'))
+await f.close(); process.exit(0)

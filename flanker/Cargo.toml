@@ -1,8 +1,8 @@
 [package]
 name = "flanker"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
-description = "Flanker browser, stage 1: Liquid Glass over live pages"
+description = "Flanker: a light, fast browser with built-in ad blocking"
 
 [dependencies]
 adspike = { path = "../spike" }

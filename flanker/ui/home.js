@@ -117,7 +117,7 @@ function weather(force) {
   if (!force && w && Date.now() - w.at < 30 * 6e4 && w.unit === st.wx.unit) return;
   if (Date.now() - wxAsked < 10000) return; wxAsked = Date.now();
   if (st.wx.mode === 'city' && st.wx.city) send('home', `weather:${st.wx.city}|${st.wx.unit}`);
-  else navigator.geolocation.getCurrentPosition(p => send('home', `here:${p.coords.latitude.toFixed(3)},${p.coords.longitude.toFixed(3)}|${st.wx.unit}`), () => { if (!st.wx.last) wx.replaceChildren(el('span', 'c', 'Set your city for weather')); }, { maximumAge: 30 * 6e4, timeout: 15000 });
+  else navigator.geolocation.getCurrentPosition(p => send('home', `here:${p.coords.latitude.toFixed(2)},${p.coords.longitude.toFixed(2)}|${st.wx.unit}`), () => { if (!st.wx.last) wx.replaceChildren(el('span', 'c', 'Set your city for weather')); }, { maximumAge: 30 * 6e4, timeout: 15000 });
 }
 function drawWx(w) {
   if (!w || w.error) { if (w?.error) wx.replaceChildren(el('span', 'c', w.error === 'City not found' ? 'City not found' : 'Weather unavailable')); return; }

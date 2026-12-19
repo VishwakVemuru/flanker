@@ -113,6 +113,14 @@ svg { display: block }
 #spaces { display: flex; align-items: center; gap: 6px; padding: 2px 4px 8px; flex-shrink: 0; overflow: hidden } .sp { height: 26px; min-width: 26px; border-radius: 13px; padding: 0 8px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--dim); white-space: nowrap }
 .sp i { width: 10px; height: 10px; border-radius: 5px; background: var(--c); flex-shrink: 0 } .sp[aria-selected=true] { background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--ink) } .sp:hover { background: var(--hover) } .sp span { display: none } .open .sp span, .pinned .sp span { display: inline }
 #spaces .sp:not([aria-selected=true]), #spaces .spadd { display: none } .open #spaces .sp, .pinned #spaces .sp, .open #spaces .spadd, .pinned #spaces .spadd { display: flex } .spadd { width: 26px; height: 26px; border-radius: 13px; color: var(--dim) } .spadd:hover { background: var(--hover) }
+/* small motions */
+@property --fill { syntax: '<percentage>'; inherits: false; initial-value: 0% }
+.btn2.hold { background: linear-gradient(90deg, color-mix(in srgb, var(--bad) 70%, #000) var(--fill), var(--bad) var(--fill)) }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal }
+#bar .group button svg { transition: transform .25s var(--glide) } #bar .group button { transition: background .18s, color .18s, opacity .18s, transform .25s var(--glide) }
+#note.shot { display: flex; align-items: center; gap: 12px; padding: 10px 12px } #note.shot img { height: 54px; width: auto; max-width: 96px; border-radius: 8px; box-shadow: 0 0 0 1px var(--hover) } #note.shot span { flex: 1 }
+/* a new version is waiting: a small dot on Settings */
+.tool.dot { position: relative } .tool.dot::after { content: ''; position: absolute; left: 24px; top: 9px; width: 7px; height: 7px; border-radius: 4px; background: var(--accent) }
 @media (prefers-reduced-motion: reduce) { *, .move #side { transition: none !important; animation: none !important } }
 
 .opt > span:last-child { display: flex; align-items: center; gap: 8px; flex-shrink: 0 } .btn2.main.bad { background: var(--bad); color: #fff }
